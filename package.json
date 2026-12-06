@@ -7,7 +7,7 @@
   "scripts": {
     "dev": "tsx watch src/server.ts",
     "db:up": "docker compose up -d db",
-    "build": "tsc",
+    "build": "tsc -p tsconfig.build.json",
     "start": "node dist/server.js",
     "lint": "eslint . && pnpm run depcheck",
     "depcheck": "depcruise src --config .dependency-cruiser.cjs",
