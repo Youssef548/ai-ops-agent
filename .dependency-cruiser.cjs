@@ -111,6 +111,13 @@ module.exports = {
       },
     },
     {
+      name: 'only-worker-executes',
+      severity: 'error',
+      comment: `Only src/worker/ may import src/clients/ (payment and marketplace). Everyone else can only propose actions; the worker executes approved ones. ${ADR}`,
+      from: { pathNot: '^src/(worker|clients)/' },
+      to: { path: '^src/clients/' },
+    },
+    {
       name: 'tools-only-from-ai-doors',
       severity: 'error',
       comment: `Only src/agent/ and src/mcp/ may import src/tools/. ${ADR}`,
