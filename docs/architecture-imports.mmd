@@ -1,0 +1,20 @@
+flowchart LR
+
+subgraph 0["src"]
+1["app.ts"]
+subgraph 2["lib"]
+3["db.ts"]
+4["config.ts"]
+5["logger.ts"]
+end
+6["server.ts"]
+end
+1-->3
+1-->5
+3-->4
+3-->5
+5-->4
+6-->1
+6-->4
+6-->3
+6-->5
