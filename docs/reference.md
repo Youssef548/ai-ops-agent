@@ -1,0 +1,78 @@
+# Reference
+
+Details behind the [README](../README.md): configuration, scripts, HTTP API, data model and project layout. Everything here describes the code as it is today (`v0.1`).
+
+## Configuration
+
+Settings are read once at startup by [`src/lib/config.ts`](../src/lib/config.ts) and validated with zod. If a value is missing or invalid, the process stops and lists every problem. Copy [`.env.example`](../.env.example) to `.env`; values already set in the environment take precedence over the file.
+
+| Variable            | Required  | Default       | Used for                                             |
+| ------------------- | --------- | ------------- | ---------------------------------------------------- |
+| `DATABASE_URL`      | yes       | none          | PostgreSQL connection for the app and `pnpm migrate` |
+| `PORT`              | no        | `3000`        | HTTP port                                            |
+| `NODE_ENV`          | no        | `development` | One of `development`, `test`, `production`           |
+| `LOG_LEVEL`         | no        | `info`        | pino level, from `fatal` to `trace`, or `silent`     |
+| `TEST_DATABASE_URL` | for tests | none          | Database used by `pnpm test` and its migrations      |
+
+`LLM_PROVIDER`, `LLM_MODEL`, `ANTHROPIC_API_KEY` and `OPENAI_API_KEY` are listed in `.env.example` for the agent (M2) and are not read yet.
+
+Logs are written to **stderr** as JSON, pretty-printed when `NODE_ENV=development`. Nothing writes to stdout, which keeps the future MCP stdio server's protocol stream clean.
+
+## Scripts
+
+| Script            | What it does                                                   |
+| ----------------- | -------------------------------------------------------------- |
+| `pnpm dev`        | Start the API with `tsx watch`                                 |
+| `pnpm db:up`      | Start only the PostgreSQL container                            |
+| `pnpm migrate up` | Apply migrations to `DATABASE_URL` (`down` reverts the last)   |
+| `pnpm test`       | Migrate the test database, then run Vitest                     |
+| `pnpm lint`       | ESLint, then the architecture import rules                     |
+| `pnpm typecheck`  | Type-check `src/`, `test/` and the Vitest config               |
+| `pnpm build`      | Compile `src/` to `dist/`                                      |
+| `pnpm start`      | Run the compiled server                                        |
+| `pnpm depgraph`   | Regenerate the import graph in `docs/architecture-imports.mmd` |
+| `pnpm format`     | Format with Prettier                                           |
+
+## HTTP API
+
+| Method and path | Response                                                                                    |
+| --------------- | ------------------------------------------------------------------------------------------- |
+| `GET /health`   | `200 {"status":"ok"}`: the process is alive. Does not touch the database.                   |
+| `GET /ready`    | `200 {"status":"ready"}` when `SELECT 1` succeeds, otherwise `503 {"status":"unavailable"}` |
+| Unknown route   | `404 {"error":"Not Found"}`                                                                 |
+| Malformed JSON  | `400 {"error":"<parser message>"}`                                                          |
+| Unhandled error | `500 {"error":"Internal Server Error"}`; details go to the log only                         |
+
+On `SIGTERM` or `SIGINT` the server stops accepting connections, waits for requests in progress, closes the database pool and exits with code 0. The container runs `node dist/server.js` directly so the signal reaches it.
+
+Planned: `GET /orders/:id`, `GET /orders/:id/events` and `GET /orders/failed` (M1); `POST /agent/ask` (M2); `POST /actions/:id/approve` and `POST /actions/:id/reject` (M3).
+
+## Data model
+
+One migration, [`migrations/1796581385333_init.sql`](../migrations/1796581385333_init.sql), creates six tables. Money is stored in integer cents.
+
+| Table         | Purpose                                                | Constraints today                                                                                                                      |
+| ------------- | ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `orders`      | Orders the agent investigates                          | `external_id` is unique; `total_cents >= 0`                                                                                            |
+| `payments`    | Charges and refunds per order                          | Own `currency`; `amount_cents >= 0`; `refunded_cents >= 0`                                                                             |
+| `sync_events` | Marketplace sync history, the agent's evidence         | Unique `(marketplace, external_event_id)`, so a repeated webhook is stored once                                                        |
+| `actions`     | Refunds and re-syncs proposed by the agent             | `status` is one of `proposed`, `approved`, `rejected`, `executing`, `done`, `failed` (default `proposed`); `idempotency_key` is unique |
+| `audit_log`   | Record of who did what                                 | `actor` is one of `agent`, `user`, `system`; append-only by convention, not yet enforced                                               |
+| `agent_runs`  | Every agent conversation, for debugging and evaluation | `tool_calls` stored as JSONB                                                                                                           |
+
+## Project layout
+
+```text
+src/
+  app.ts            createApp(): routes, 404 and error handlers (no network)
+  server.ts         entry point: loads .env, listens, shuts down gracefully
+  lib/              config.ts · logger.ts · db.ts
+  orders/  sync-events/  actions/  audit/     features (M1–M3)
+  tools/  agent/  llm/                        agent and model adapters (M2)
+  worker/  clients/                           executor and fake clients (M3)
+  mcp/                                        MCP server (M4)
+migrations/         SQL migrations (node-pg-migrate)
+test/               Vitest and supertest, against PostgreSQL
+docker/init.sql     creates the test database on first start
+docs/adr/           architecture decision records
+```

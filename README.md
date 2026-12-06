@@ -2,58 +2,107 @@
 
 [![CI](https://github.com/Youssef548/ai-ops-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/Youssef548/ai-ops-agent/actions/workflows/ci.yml)
 
-An AI operations assistant for e-commerce support teams. Ask it _"why did order #1042 fail to sync?"_: it reads the order's payments and sync history, explains the cause with evidence, and proposes a fix (a refund or a re-sync). The fix runs only after a person approves it, exactly once, and every step is audited. The same tools are exposed as an MCP server, so any MCP-capable AI assistant can use them.
+An AI operations assistant for e-commerce support teams, in development. The goal: ask _"why did order #1042 fail to sync?"_ and get the cause, backed by evidence from the order's payments and sync history, plus a proposed fix (a refund or a re-sync). A fix runs only after a person approves it, and it runs exactly once. The same tools will be available to any AI assistant through a Model Context Protocol (MCP) server.
 
-> **Status: milestone M0 complete (`v0.1`).** The foundation is in place: the service, the database schema with its safety constraints, tests, Docker and CI. The agent, its tools, the approval flow and the MCP server are built in milestones M1 to M5 (see [Roadmap](#roadmap)). This README marks what exists today and what is planned.
+**Stack:** Node.js 22 · TypeScript · Express 5 · PostgreSQL 17 · zod · pino · Vitest · Docker Compose · GitHub Actions. Planned: LLM tool calling (Anthropic and OpenAI), the MCP TypeScript SDK, a Next.js UI.
+
+> **Status: milestone M0 of six is complete (`v0.1`).** The service foundation, database schema, tests, Docker setup and CI are built. The agent, its tools, the approval flow and the MCP server are not built yet; they arrive in milestones M1 to M5 (see [Roadmap](#roadmap)).
 
 ## Contents
 
-- [How it works](#how-it-works)
+- [What runs today](#what-runs-today)
+- [Target design](#target-design)
 - [Safety design](#safety-design)
+- [Limitations and threat model](#limitations-and-threat-model)
+- [How correctness will be measured](#how-correctness-will-be-measured)
 - [Architecture](#architecture)
 - [Getting started](#getting-started)
-- [Configuration](#configuration)
-- [API](#api)
-- [Data model](#data-model)
-- [Quality gates](#quality-gates)
-- [Project structure](#project-structure)
 - [Engineering decisions](#engineering-decisions)
 - [Roadmap](#roadmap)
 
-## How it works
+## What runs today
 
-The design, built across the milestones:
+- An Express 5 API with separate liveness (`/health`) and readiness (`/ready`) checks, validated configuration and graceful shutdown.
+- A PostgreSQL schema for orders, payments, sync events, actions, audit log and agent runs, with constraints that reject invalid actions.
+- 8 tests that run against a real PostgreSQL database, locally and in CI.
+- Architecture rules checked on every lint and CI run (see [Architecture](#architecture)).
+- A Docker Compose stack: database, a one-shot migration step, and the app.
 
-1. A support person asks a question in the web UI, or an external assistant calls the MCP server.
-2. The agent loop sends the question and the tool definitions to an LLM, runs the tools the model asks for, and returns the results, up to 8 steps.
+```console
+$ curl -s localhost:3000/health
+{"status":"ok"}
+$ curl -s localhost:3000/ready
+{"status":"ready"}
+
+$ pnpm test
+ ✓ actions table safety constraints › rejects a second action with the same idempotency_key
+ ✓ actions table safety constraints › rejects an action with a status outside the allowed list ('paid')
+ ✓ actions table safety constraints › defaults a new action to 'proposed' with a generated idempotency_key
+ ✓ health and readiness › GET /health returns 200 ok
+ ✓ health and readiness › GET /ready returns 200 ready against the test database
+ ✓ health and readiness › GET /ready returns 503 when the database query fails
+ ✓ health and readiness › unknown route returns 404
+ ✓ health and readiness › malformed JSON body returns 400 with an error string
+      Tests  8 passed (8)
+```
+
+## Target design
+
+What milestones M1 to M5 build:
+
+1. A support person asks a question in the web UI, or an external AI assistant calls the MCP server.
+2. The agent loop sends the question and the tool definitions to an LLM, runs the tools the model requests, and feeds the results back to the model, for up to 8 steps.
 3. Four **read tools** gather evidence: `get_order`, `list_sync_events`, `search_failed_orders`, `get_order_actions`.
-4. The answer cites the evidence (event ids, error codes). If a fix is needed, the agent calls `propose_refund` or `propose_resync`, which only **creates a proposal**.
-5. A person approves or rejects it in the approvals inbox.
-6. A separate worker executes approved actions against the payment or marketplace client, with an idempotency key, and records the outcome in the audit log.
+4. The answer cites its evidence (event ids, error codes). When a fix is needed, the agent calls `propose_refund` or `propose_resync`, which only **creates a proposal**.
+5. A person approves or rejects the proposal in an approvals inbox that shows the facts from the database, not the model's wording.
+6. A separate worker executes approved actions against the payment or marketplace client and records the outcome in the audit log.
 
-The store is a realistic **simulated** one: seeded orders, payments and sync events, including six failure types such as marketplace rate limits (HTTP 429), duplicate webhooks, expired API tokens and currency mismatches. No real Shopify or Stripe account is involved.
+The e-commerce store is simulated but realistic: seeded orders, payments and sync events covering six failure types, such as a marketplace rate limit (HTTP 429), a duplicate webhook, an expired API token and a currency mismatch.
 
 ## Safety design
 
-A refund moves money, so no single component can both decide and pay.
+A refund moves money, so no single component can both decide on a refund and pay it.
 
-| Risk                                                    | Protection                                                                                                                  | Status                                                               |
-| ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| The model refunds on its own, or is tricked by a prompt | The model only has read tools and _propose_ tools. No tool executes a payment.                                              | Import rules enforced now; tools in M2–M3                            |
-| Code outside the worker calls the payment client        | Only `src/worker/` may import `src/clients/` (`only-worker-executes`).                                                      | **Enforced** in `pnpm lint` and CI                                   |
-| Business rules skipped by one entry point               | Web routes, the agent and the MCP server all call the same feature service; routes may not reach a `repo.ts` directly.      | **Enforced** in `pnpm lint` and CI                                   |
-| Invalid action state or duplicate action                | `actions.status` is limited by a `CHECK` constraint; `actions.idempotency_key` is `UNIQUE`; money columns are non-negative. | **Enforced** by the schema, covered by `test/actions-schema.test.ts` |
-| Refund larger than paid minus earlier refunds           | Checked in the actions service before a proposal is saved.                                                                  | Planned (M3)                                                         |
-| Approve clicked twice, two workers, a crash mid-payment | Conditional status update, `SELECT … FOR UPDATE SKIP LOCKED`, and the idempotency key sent to the payment client.           | Planned (M3), each with its own test                                 |
-| Unexplained changes                                     | Every proposal, approval and execution is written to the append-only `audit_log`.                                           | Table exists; writes in M3                                           |
+| Risk                                                    | Protection                                                                                                                                                 | Status                                                                                                          |
+| ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| The model pays on its own, or is talked into it         | The model gets read tools and _propose_ tools only. No tool executes a payment.                                                                            | Not built yet (M2–M3)                                                                                           |
+| An entry point skips the business rules                 | The HTTP routes, the agent and the MCP server all call the same feature service; a route may not call a `repo.ts` directly.                                | **Built**: import rules fail CI                                                                                 |
+| Code other than the worker calls the payment client     | Only `src/worker/` may import `src/clients/` (rule `only-worker-executes`).                                                                                | **Built** as a CI rule; it checks direct imports, and starts guarding real code when `clients/` is written (M3) |
+| Invalid action data                                     | `actions.status` must be one of six values; `actions.idempotency_key` is unique; money columns cannot be negative.                                         | **Built** in the schema; status and key covered by tests. Allowed status _transitions_ are enforced in M3       |
+| Duplicate open proposals for the same order             | A partial unique index on open actions.                                                                                                                    | Not built yet (M1)                                                                                              |
+| A refund larger than paid minus earlier refunds         | Checked in the actions service, and by a database constraint.                                                                                              | Not built yet (M1–M3)                                                                                           |
+| Approve clicked twice, two workers, a crash mid-payment | A conditional status update, `SELECT … FOR UPDATE SKIP LOCKED`, and the action's idempotency key sent with every payment call so a retry cannot pay twice. | Not built yet (M3); one test per case                                                                           |
+| Unexplained changes                                     | Every proposal, approval and execution is written to `audit_log`.                                                                                          | Table exists; append-only by convention. Writes and database enforcement in M3                                  |
+
+## Limitations and threat model
+
+- **Simulated store.** No real Shopify or Stripe account is involved.
+- **No user accounts in v1.** Anyone with access to the demo can approve an action, and the approver's name is free text. Acceptable for a demo with fake money; a real deployment needs authentication and roles.
+- **Untrusted tool results.** Sync-event error messages come from marketplaces and webhooks, so they can contain text written to manipulate the model (indirect prompt injection). The planned defences: the model has no tool that pays; every proposal is validated against the database (order, amount, earlier refunds) before it is saved; tool results are passed to the model as data, clearly delimited; and the approver sees database facts, not the model's explanation.
+- **MCP clients can create proposals.** Any MCP client can call the propose tools. Proposals will record their origin, and the public demo will be rate-limited (M4).
+- **Run limits.** Each agent run will be capped at 8 steps; a token budget and a daily spending cap for the public demo are planned (M2, M4).
+- **One worker process** in v1. The design supports several, and an M3 test runs two at once.
+
+## How correctness will be measured
+
+An evaluation set of questions with known answers, built from the seeded failures: 10 hand-written cases in M2, growing to 20 in M5, including questions the agent should decline.
+
+For each case:
+
+- **Root cause:** the answer names the seeded failure type.
+- **Evidence:** the answer cites the event ids and error codes behind it.
+- **Action:** the right proposal (type, order, amount), or correctly none.
+- **Cost:** steps, tokens and latency.
+
+Grading is deterministic: answers are checked against the seeded data, not judged by another model. The same set runs against each LLM provider, and the score will be published here.
 
 ## Architecture
 
-Code is grouped by feature, and imports only point inward: entry points call tools or feature services, features call shared basics, never the reverse.
+Code is grouped by feature, and imports only point inward: entry points call tools or feature services, and features call shared infrastructure, never the reverse.
 
 ```mermaid
 flowchart TB
-    subgraph doors["Entry points"]
+    subgraph entry["Entry points"]
         HTTP["app.ts / server.ts<br/>HTTP API"]
         AGENT["agent/<br/>LLM tool loop"]
         MCP["mcp/<br/>MCP server"]
@@ -66,7 +115,7 @@ flowchart TB
         ACTIONS["actions/"]
         AUDIT["audit/"]
     end
-    subgraph basics["Shared basics"]
+    subgraph infra["Shared infrastructure"]
         LIB["lib/<br/>config · logger · db"]
         LLM["llm/<br/>provider adapters"]
         CLIENTS["clients/<br/>payment · marketplace"]
@@ -81,16 +130,9 @@ flowchart TB
     features --> LIB
 ```
 
-| Layer        | Folders                                            | Rule                                                                  |
-| ------------ | -------------------------------------------------- | --------------------------------------------------------------------- |
-| Entry points | `app.ts`, `server.ts`, `agent/`, `mcp/`, `worker/` | Receive requests; no business rules, no SQL                           |
-| Tools        | `tools/`                                           | Describe actions to the model; call feature services                  |
-| Features     | `orders/`, `sync-events/`, `actions/`, `audit/`    | Own the rules (`service.ts`) and SQL (`repo.ts`) for one topic        |
-| Basics       | `lib/`, `llm/`, `clients/`                         | Configuration, logging, database pool, connectors to outside services |
+Today `app.ts`, `server.ts` and `lib/` contain code; the other folders are filled in by milestones M1 to M4. The layer rules are checked by [dependency-cruiser](https://github.com/sverweij/dependency-cruiser) on every `pnpm lint` and in CI ([`.dependency-cruiser.cjs`](.dependency-cruiser.cjs)), and the reasoning is recorded in architecture decision record [ADR 0001](docs/adr/0001-layout-and-llm-port.md).
 
-These rules are checked by [dependency-cruiser](https://github.com/sverweij/dependency-cruiser) on every `pnpm lint` and in CI ([`.dependency-cruiser.cjs`](.dependency-cruiser.cjs)). The reasoning is recorded in [ADR 0001](docs/adr/0001-layout-and-llm-port.md).
-
-**Model-independent by design.** Only `src/llm/` may import a provider SDK (`@anthropic-ai/sdk`, `openai`); the rule `sdk-only-in-llm` enforces it. The agent loop will depend on a small `LlmClient` interface, so the provider is chosen with `LLM_PROVIDER` and `LLM_MODEL`, and a scripted fake provider lets the agent run in tests without API keys. The interface is specified in ADR 0001 and implemented in M2.
+**Model-independent by design.** Only `src/llm/` may import a provider SDK (rule `sdk-only-in-llm`). The agent loop will depend on a small `LlmClient` interface, so the provider is chosen with `LLM_PROVIDER` and `LLM_MODEL`, and a scripted fake provider will let the agent run in tests without API keys.
 
 ## Getting started
 
@@ -106,126 +148,35 @@ cp .env.example .env
 pnpm db:up          # PostgreSQL 17 on localhost:5433 (also creates aiops_test)
 pnpm migrate up     # create the tables in the dev database
 pnpm dev            # API on http://localhost:3000, reloads on change
-
-curl localhost:3000/ready   # {"status":"ready"}
+pnpm test           # migrates the test database, then runs the tests
 ```
 
-Run the tests (the `pretest` script migrates the test database first):
+To run the whole stack in containers: `docker compose up -d --build`, then `docker compose ps` should show the app as healthy. PostgreSQL is published on port **5433** so it does not clash with a local PostgreSQL on 5432.
 
-```bash
-pnpm test
-```
-
-Run the whole stack in containers, the way it is deployed:
-
-```bash
-docker compose up -d --build   # db, then migrate (runs once), then app
-docker compose ps              # app should be "healthy"
-docker compose down            # keeps the database volume
-```
-
-PostgreSQL is published on host port **5433** so it does not clash with a local PostgreSQL on 5432. Inside Compose the app reaches it as `db:5432`.
-
-### Scripts
-
-| Script            | What it does                                                   |
-| ----------------- | -------------------------------------------------------------- |
-| `pnpm dev`        | Start the API with `tsx watch`                                 |
-| `pnpm db:up`      | Start only the PostgreSQL container                            |
-| `pnpm migrate up` | Apply migrations to `DATABASE_URL` (`down` reverts the last)   |
-| `pnpm test`       | Migrate the test database, then run Vitest                     |
-| `pnpm lint`       | ESLint, then the architecture import rules                     |
-| `pnpm typecheck`  | Type-check `src/`, `test/` and the Vitest config               |
-| `pnpm build`      | Compile `src/` to `dist/`                                      |
-| `pnpm start`      | Run the compiled server                                        |
-| `pnpm depgraph`   | Regenerate the import graph in `docs/architecture-imports.mmd` |
-| `pnpm format`     | Format with Prettier                                           |
-
-## Configuration
-
-Settings are read once at startup by [`src/lib/config.ts`](src/lib/config.ts) and validated with zod. An invalid or missing value stops the process with every problem listed. Copy [`.env.example`](.env.example) to `.env`; values already set in the environment take precedence.
-
-| Variable                                                           | Required | Default       | Used for                                             |
-| ------------------------------------------------------------------ | -------- | ------------- | ---------------------------------------------------- |
-| `DATABASE_URL`                                                     | yes      | —             | PostgreSQL connection for the app and `pnpm migrate` |
-| `PORT`                                                             | no       | `3000`        | HTTP port                                            |
-| `NODE_ENV`                                                         | no       | `development` | `development`, `test` or `production`                |
-| `LOG_LEVEL`                                                        | no       | `info`        | pino level, from `fatal` to `trace`, or `silent`     |
-| `TEST_DATABASE_URL`                                                | tests    | —             | Database for `pnpm test` and its migrations          |
-| `LLM_PROVIDER`, `LLM_MODEL`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` | —        | —             | Reserved for the agent (M2); not read yet            |
-
-Logs are written to **stderr** as JSON (pretty-printed in development). Nothing writes to stdout, which keeps the future MCP stdio server's protocol stream clean.
-
-## API
-
-| Method and path | Response                                                                                    |
-| --------------- | ------------------------------------------------------------------------------------------- |
-| `GET /health`   | `200 {"status":"ok"}`: the process is alive. Does not touch the database.                   |
-| `GET /ready`    | `200 {"status":"ready"}` when `SELECT 1` succeeds, otherwise `503 {"status":"unavailable"}` |
-| Unknown route   | `404 {"error":"Not Found"}`                                                                 |
-| Malformed JSON  | `400 {"error":"<parser message>"}`                                                          |
-| Unhandled error | `500 {"error":"Internal Server Error"}`; details go to the log only                         |
-
-On `SIGTERM` or `SIGINT` the server stops accepting connections, waits for in-flight requests, closes the database pool and exits with code 0. The container runs `node dist/server.js` directly so the signal reaches it.
-
-Planned endpoints: `GET /orders/:id`, `GET /orders/:id/events`, `GET /orders/failed` (M1); `POST /agent/ask` (M2); `POST /actions/:id/approve` and `/reject` (M3).
-
-## Data model
-
-One migration, [`migrations/1796581385333_init.sql`](migrations/1796581385333_init.sql), creates six tables. Money is stored in integer cents.
-
-| Table         | Purpose                                                | Notable constraints                                                                                               |
-| ------------- | ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------- |
-| `orders`      | Orders the agent investigates                          | `external_id` unique; `total_cents >= 0`                                                                          |
-| `payments`    | Charges and refunds per order                          | `currency` per payment; `refunded_cents >= 0`                                                                     |
-| `sync_events` | Marketplace sync history, the agent's evidence         | Unique `(marketplace, external_event_id)` so a repeated webhook is stored once                                    |
-| `actions`     | Refunds and re-syncs proposed by the agent             | `status` in `proposed, approved, rejected, executing, done, failed`; default `proposed`; unique `idempotency_key` |
-| `audit_log`   | Append-only record of who did what                     | `actor` in `agent, user, system`                                                                                  |
-| `agent_runs`  | Every agent conversation, for debugging and evaluation | `tool_calls` stored as JSONB                                                                                      |
-
-## Quality gates
-
-Every push and pull request runs [`.github/workflows/ci.yml`](.github/workflows/ci.yml):
-
-- `check` job: `pnpm lint` (ESLint and the import rules), `pnpm typecheck`, `pnpm test` against a PostgreSQL 17 service, `pnpm build`.
-- `docker` job: builds the production image (`docker build --target runtime .`).
-
-Tests run against a real PostgreSQL database, not a mocked one, so constraints and SQL behave as they do in production.
-
-## Project structure
-
-```text
-src/
-  app.ts            createApp(): routes, 404 and error handlers (no network)
-  server.ts         entry point: loads .env, listens, graceful shutdown
-  lib/              config.ts · logger.ts · db.ts
-  orders/  sync-events/  actions/  audit/     features (M1–M3)
-  tools/  agent/  llm/                        agent and model adapters (M2)
-  worker/  clients/                           executor and fake clients (M3)
-  mcp/                                        MCP server (M4)
-migrations/         SQL migrations (node-pg-migrate)
-test/               Vitest + supertest, against PostgreSQL
-docker/init.sql     creates the test database on first start
-docs/adr/           architecture decision records
-```
+Configuration, scripts, HTTP responses, the data model and the folder layout are in [docs/reference.md](docs/reference.md).
 
 ## Engineering decisions
 
-- **Feature folders with a shared service layer.** Three callers (HTTP, agent, MCP) and a worker reuse the same business functions, so each rule exists once. See [ADR 0001](docs/adr/0001-layout-and-llm-port.md).
+- **Feature folders with a shared service layer.** The HTTP API, the agent and the MCP server reuse the same business functions, so each rule exists once ([ADR 0001](docs/adr/0001-layout-and-llm-port.md)).
 - **The agent proposes, a person approves, the worker executes.** Write access is split so that no prompt can move money.
-- **The LLM provider is an adapter.** Switching provider is configuration plus one adapter file.
-- **Separate liveness and readiness.** `/health` never fails because of the database, so a brief database outage stops traffic instead of restarting healthy containers.
-- **Hand-written agent loop rather than an agent framework (M2).** The loop is short, and owning it keeps tool execution, step limits and the approval boundary explicit.
+- **The LLM provider is an adapter.** Switching providers will take a configuration change and one adapter file.
+- **Separate liveness and readiness.** `/health` never fails because of the database, so a brief database outage pauses traffic instead of restarting healthy containers.
+- **A hand-written agent loop rather than an agent framework (M2).** The loop is short, and owning it keeps tool execution, step limits and the approval boundary explicit.
+- **Tests against a real database.** Constraints and SQL are tested in PostgreSQL itself, not a mocked one.
 
 ## Roadmap
 
-| Milestone | Scope                                                                                              | Status            |
-| --------- | -------------------------------------------------------------------------------------------------- | ----------------- |
-| M0        | Service skeleton, schema, tests, Docker, CI                                                        | **Done** (`v0.1`) |
-| M1        | Seeded store with six failure types, idempotent event ingest, read API, indexes                    | Next              |
-| M2        | LLM port and adapters, 4 read tools, agent loop, `POST /agent/ask`, 10 hand-written test questions | Planned           |
-| M3        | Propose tools, approval endpoints, executor worker, idempotency, audit log, three safety tests     | Planned           |
-| M4        | MCP server, web UI (chat and approvals inbox), public demo                                         | Planned           |
-| M5        | 20-case evaluation set with a published score, demo video                                          | Planned           |
+| Milestone | Scope                                                                                                 | Status            |
+| --------- | ----------------------------------------------------------------------------------------------------- | ----------------- |
+| M0        | Service foundation, schema, tests, Docker, CI                                                         | **Done** (`v0.1`) |
+| M1        | Seeded store with six failure types, idempotent event ingest, read API, indexes, stricter constraints | Next              |
+| M2        | LLM interface and adapters, 4 read tools, agent loop, `POST /agent/ask`, first 10 evaluation cases    | Planned           |
+| M3        | Propose tools, approval endpoints, executor worker, audit log, three double-payment tests             | Planned           |
+| M4        | MCP server, web UI (chat and approvals inbox), public demo                                            | Planned           |
+| M5        | 20-case evaluation with a published score, demo video                                                 | Planned           |
 
-Out of scope for v1: real Shopify or Stripe accounts, logins and multiple tenants, document search (RAG), per-request cost tracking.
+Out of scope for v1: real Shopify or Stripe accounts, user accounts and multi-tenancy, document search (RAG).
+
+## License
+
+[MIT](LICENSE)
