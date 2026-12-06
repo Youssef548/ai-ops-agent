@@ -1,0 +1,53 @@
+services:
+  db:
+    image: ai-ops-agent-db
+    build:
+      context: ./docker
+      dockerfile_inline: |
+        FROM postgres:17
+        COPY init.sql /docker-entrypoint-initdb.d/init.sql
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: app
+      POSTGRES_DB: aiops
+    ports:
+      - '5433:5432'
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U app -d aiops']
+      interval: 2s
+      retries: 20
+
+  migrate:
+    build:
+      context: .
+      target: build
+    command: ['pnpm', 'migrate', 'up']
+    environment:
+      DATABASE_URL: postgres://app:app@db:5432/aiops
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: 'no'
+
+  app:
+    build:
+      context: .
+      target: runtime
+    environment:
+      DATABASE_URL: postgres://app:app@db:5432/aiops
+      LOG_LEVEL: info
+    ports:
+      - '3000:3000'
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO- http://localhost:3000/ready || exit 1']
+    stop_grace_period: 15s
+
+volumes:
+  pgdata:

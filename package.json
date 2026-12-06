@@ -2,9 +2,11 @@
   "name": "ai-ops-agent",
   "version": "0.1.0",
   "private": true,
+  "packageManager": "pnpm@11.22.0",
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/server.ts",
+    "db:up": "docker compose up -d db",
     "build": "tsc",
     "start": "node dist/server.js",
     "lint": "eslint . && pnpm run depcheck",
