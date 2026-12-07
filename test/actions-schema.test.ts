@@ -28,7 +28,9 @@ describe('actions table safety constraints', () => {
   it('rejects a second action with the same idempotency_key', async () => {
     const orderId = await insertOrder();
     const key = randomUUID();
-    await insertAction(orderId, undefined, key);
+    // The first action is closed ('done') so the open-action unique index
+    // cannot fire; only the idempotency_key can reject the second insert.
+    await insertAction(orderId, 'done', key);
     await expect(insertAction(orderId, undefined, key)).rejects.toThrow(
       /duplicate key/,
     );

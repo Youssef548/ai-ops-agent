@@ -23,8 +23,8 @@ An AI operations assistant for e-commerce support teams, in development. The goa
 ## What runs today
 
 - An Express 5 API with separate liveness (`/health`) and readiness (`/ready`) checks, validated configuration and graceful shutdown.
-- A PostgreSQL schema for orders, payments, sync events, actions, audit log and agent runs, with constraints that reject invalid actions.
-- 8 tests that run against a real PostgreSQL database, locally and in CI.
+- A PostgreSQL schema for orders, payments, sync events, actions, audit log and agent runs, with constraints that reject invalid actions, statuses, currencies and refunds.
+- 30 tests that run against a real PostgreSQL database, locally and in CI.
 - Architecture rules checked on every lint and CI run (see [Architecture](#architecture)).
 - A Docker Compose stack: database, a one-shot migration step, and the app.
 
@@ -43,7 +43,29 @@ $ pnpm test
  ✓ health and readiness › GET /ready returns 503 when the database query fails
  ✓ health and readiness › unknown route returns 404
  ✓ health and readiness › malformed JSON body returns 400 with an error string
-      Tests  8 passed (8)
+ ✓ currency format › rejects orders.currency 'usd'
+ ✓ currency format › rejects orders.currency 'US'
+ ✓ currency format › rejects orders.currency 'USDX'
+ ✓ currency format › rejects orders.currency 'U1D'
+ ✓ currency format › accepts 'USD' and stores exactly three characters
+ ✓ currency format › rejects payments.currency 'usd'
+ ✓ currency format › rejects payments.currency 'US'
+ ✓ currency format › accepts payments.currency 'EUR' without padding
+ ✓ refund amount › rejects refunded_cents greater than amount_cents
+ ✓ refund amount › accepts refunded_cents equal to amount_cents
+ ✓ status CHECK constraints › rejects an unknown orders.status and accepts a valid one
+ ✓ status CHECK constraints › rejects an unknown payments.status and accepts a valid one
+ ✓ status CHECK constraints › rejects an unknown sync_events.status and accepts a valid one
+ ✓ one open action per order and type › rejects a second open action with the same (order_id, type)
+ ✓ one open action per order and type › allows a new open action once the first is 'done'
+ ✓ one open action per order and type › allows a new open action once the first is 'rejected'
+ ✓ one open action per order and type › allows an open action of a different type on the same order
+ ✓ non-negative money columns › rejects a negative orders.total_cents
+ ✓ non-negative money columns › rejects a negative payments.amount_cents
+ ✓ non-negative money columns › rejects a negative payments.refunded_cents
+ ✓ indexes are usable by the planned queries › serves an order timeline from sync_events_order_created_idx
+ ✓ indexes are usable by the planned queries › serves the failed-orders list from orders_failed_created_idx (literal 'failed')
+      Tests  30 passed (30)
 ```
 
 ## Target design
@@ -68,9 +90,9 @@ A refund moves money, so no single component can both decide on a refund and pay
 | The model pays on its own, or is talked into it         | The model gets read tools and _propose_ tools only. No tool executes a payment.                                                                            | Not built yet (M2–M3)                                                                                           |
 | An entry point skips the business rules                 | The HTTP routes, the agent and the MCP server all call the same feature service; a route may not call a `repo.ts` directly.                                | **Built**: import rules fail CI                                                                                 |
 | Code other than the worker calls the payment client     | Only `src/worker/` may import `src/clients/` (rule `only-worker-executes`).                                                                                | **Built** as a CI rule; it checks direct imports, and starts guarding real code when `clients/` is written (M3) |
-| Invalid action data                                     | `actions.status` must be one of six values; `actions.idempotency_key` is unique; money columns cannot be negative.                                         | **Built** in the schema; status and key covered by tests. Allowed status _transitions_ are enforced in M3       |
-| Duplicate open proposals for the same order             | A partial unique index on open actions.                                                                                                                    | Not built yet (M1)                                                                                              |
-| A refund larger than paid minus earlier refunds         | Checked in the actions service, and by a database constraint.                                                                                              | Not built yet (M1–M3)                                                                                           |
+| Invalid action data                                     | `actions.status` must be one of six values; `actions.idempotency_key` is unique; money columns cannot be negative.                                         | **Built** in the schema, all covered by tests. Allowed status _transitions_ are enforced in M3                  |
+| Duplicate open proposals for the same order             | A partial unique index on open actions (`proposed`, `approved`, `executing`), one per order and type.                                                      | **Built** and tested                                                                                            |
+| A refund larger than paid minus earlier refunds         | A database CHECK (`refunded_cents <= amount_cents`) and, later, a check in the actions service against earlier refunds.                                    | Database CHECK **built** and tested; service check in M3                                                        |
 | Approve clicked twice, two workers, a crash mid-payment | A conditional status update, `SELECT … FOR UPDATE SKIP LOCKED`, and the action's idempotency key sent with every payment call so a retry cannot pay twice. | Not built yet (M3); one test per case                                                                           |
 | Unexplained changes                                     | Every proposal, approval and execution is written to `audit_log`.                                                                                          | Table exists; append-only by convention. Writes and database enforcement in M3                                  |
 
