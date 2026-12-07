@@ -48,20 +48,23 @@ Logs are written to **stderr** as JSON, pretty-printed when `NODE_ENV=developmen
 
 On `SIGTERM` or `SIGINT` the server stops accepting connections, waits for requests in progress, closes the database pool and exits with code 0. The container runs `node dist/server.js` directly so the signal reaches it.
 
-The two list endpoints take `limit` (1 to 100, default 20) and `cursor` (the opaque `next_cursor` of the previous page; `null` on the last page). An invalid `:id`, `limit` or `cursor` gives `400 {"error":"Invalid request","issues":[{"path","message"}]}`; a bad `cursor` gives `400 {"error":"Invalid cursor"}`.
+The two list endpoints take `limit` (1 to 100, default 20) and `cursor` (the opaque `next_cursor` of the previous page; `null` on the last page). An invalid `:id`, `limit` or `cursor` gives `400 {"error":"Invalid request","issues":[{"path","message"}]}`, one issue per problem; a bad `cursor` is `{"path":"cursor","message":"Invalid cursor"}`.
+
+Each route parses its params and query with the schemas in [`src/orders/schemas/orders.schema.ts`](../src/orders/schemas/orders.schema.ts); the service takes typed values and throws plain domain errors. The error handler in [`src/app.ts`](../src/app.ts) is the only place they become HTTP answers: a `ZodError` is the `400` above and a `NotFoundError` is `404 {"error":"<message>"}`.
 
 Planned: `POST /agent/ask` (M2); `POST /actions/:id/approve` and `POST /actions/:id/reject` (M3).
 
 ## Event ingest
 
-`ingestEvent(input)` in [`src/sync-events/service.ts`](../src/sync-events/service.ts) stores a marketplace event once. There is no HTTP route for it yet; the seed script (M1) and, later, a webhook endpoint call it.
+`ingestEvent(event)` in [`src/sync-events/service.ts`](../src/sync-events/service.ts) stores a marketplace event once. It takes an already-parsed `SyncEventInput` and does no validation: the caller parses its raw input with `syncEventInput` ([`src/sync-events/schemas/sync-event.schema.ts`](../src/sync-events/schemas/sync-event.schema.ts)) at its own edge and turns a `ZodError` into its own answer. There is no HTTP route for it yet; the seed script (M1) and, later, a webhook endpoint call it.
 
-| Input                                                               | Result                                    |
-| ------------------------------------------------------------------- | ----------------------------------------- |
-| A new `(marketplace, externalEventId)`                              | `{ inserted: true, id }`                  |
-| The same pair again, even at the same moment                        | `{ inserted: false }`; nothing is written |
-| An `orderExternalId` that matches no order                          | `NotFoundError` (404)                     |
-| Missing fields, or `status` not `succeeded`, `failed` or `retrying` | `HttpError` (400) listing every problem   |
+| Input                                                                              | Result                                                         |
+| ---------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| A new `(marketplace, externalEventId)`                                             | `{ inserted: true, id }`                                       |
+| The same pair again, even at the same moment                                       | `{ inserted: false }`; nothing is written                      |
+| An `orderExternalId` that matches no order                                         | `NotFoundError`                                                |
+| Raw input with missing fields, or `status` not `succeeded`, `failed` or `retrying` | `syncEventInput` fails with a `ZodError` listing every problem |
+| Raw input with a NUL character in a text field, or in a payload key or string      | `syncEventInput` fails; Postgres cannot store NUL              |
 
 It runs `INSERT … ON CONFLICT (marketplace, external_event_id) DO NOTHING RETURNING id`: one row back means new, none means duplicate. Sequence ids can have gaps, because a skipped insert still uses a value.
 

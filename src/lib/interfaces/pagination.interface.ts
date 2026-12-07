@@ -26,9 +26,9 @@ export interface KeyedRow<T> {
   key: CursorKey;
 }
 
-/** Options of a keyset-paginated list. */
+/** Options of a keyset-paginated list; the caller has already decoded the cursor. */
 export interface PageOptions {
   limit: number;
-  /** Opaque cursor from a previous page's `next_cursor`. */
-  cursor?: string;
+  /** Position of the last row of the previous page, or null for the first page. */
+  after: CursorKey | null;
 }

@@ -10,15 +10,9 @@ export const FAILED_PATH = `${ORDERS_PATH}/failed`;
 
 // A bigint id no row has
 export const UNKNOWN_BIGINT_ID = '9223372036854775807';
-export const INVALID_IDS = [
-  'abc',
-  '0',
-  '01',
-  '99999999999999999999',
-  '9223372036854775808',
-];
 export const BAD_ID = 'abc';
 export const ID_PARAM_PATH = 'id';
+export const CURSOR_PARAM_PATH = 'cursor';
 
 // Query strings every list endpoint must reject
 export const PAGE_QUERY_ERRORS = ['limit=0', 'limit=101', 'cursor=garbage'];
@@ -69,9 +63,3 @@ export const EVENT_5_CREATED_AT = '2026-01-01T00:00:05.123456Z';
 // Same millisecond, different microseconds: a ms-truncated cursor would break this.
 export const LOW_MICROS_CREATED_AT = '2026-01-01T00:00:00.000100Z';
 export const HIGH_MICROS_CREATED_AT = '2026-01-01T00:00:00.000900Z';
-
-// A well-formed cursor whose date does not exist
-export const IMPOSSIBLE_DATE_CURSOR_KEY = {
-  c: '2026-02-31 00:00:00+00',
-  i: '1',
-};

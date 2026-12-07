@@ -1,4 +1,7 @@
 import express from 'express';
+import { ZodError } from 'zod';
+import { INVALID_REQUEST_MESSAGE } from './lib/constants.js';
+import { NotFoundError } from './lib/errors.js';
 import { logger } from './lib/logger.js';
 import { pool } from './lib/db.js';
 import {
@@ -72,6 +75,22 @@ export function createApp(): express.Express {
         next(err);
         return;
       }
+      // The one place a thrown error becomes an HTTP answer.
+      if (err instanceof ZodError) {
+        res.status(HttpStatuses.BAD_REQUEST).json({
+          error: INVALID_REQUEST_MESSAGE,
+          issues: err.issues.map((issue) => ({
+            path: issue.path.join('.'),
+            message: issue.message,
+          })),
+        });
+        return;
+      }
+      if (err instanceof NotFoundError) {
+        res.status(HttpStatuses.NOT_FOUND).json({ error: err.message });
+        return;
+      }
+      // Anything else is a framework error (body-parser sets a status) or a bug.
       const status = errorStatus(err);
       if (status >= HttpStatuses.INTERNAL_SERVER_ERROR) {
         logger.error({ err }, 'unhandled error');
@@ -79,11 +98,6 @@ export function createApp(): express.Express {
         return;
       }
       const message = err instanceof Error ? err.message : BAD_REQUEST_MESSAGE;
-      const issues = (err as ThrownError).issues;
-      if (Array.isArray(issues) && issues.length > 0) {
-        res.status(status).json({ error: message, issues });
-        return;
-      }
       res.status(status).json({ error: message });
     },
   );

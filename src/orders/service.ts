@@ -3,7 +3,7 @@ import type {
   Page,
   PageOptions,
 } from '../lib/interfaces/pagination.interface.js';
-import { decodeCursor, toPage } from '../lib/pagination.js';
+import { toPage } from '../lib/pagination.js';
 import { ORDER_NOT_FOUND_MESSAGE } from './constants.js';
 import type {
   Order,
@@ -34,9 +34,8 @@ export async function getOrder(id: string): Promise<OrderWithPayments> {
 /** Sync events of an order, newest first. An order without events gives an empty page. */
 export async function listOrderEvents(
   id: string,
-  { limit, cursor }: PageOptions,
+  { limit, after }: PageOptions,
 ): Promise<Page<SyncEvent>> {
-  const after = cursor ? decodeCursor(cursor) : null;
   if (!(await repo.orderExists(id)))
     throw new NotFoundError(ORDER_NOT_FOUND_MESSAGE);
   return toPage(await repo.listOrderEvents(id, limit + 1, after), limit);
@@ -45,8 +44,7 @@ export async function listOrderEvents(
 /** Orders with status `OrderStatuses.FAILED`, newest first. */
 export async function listFailedOrders({
   limit,
-  cursor,
+  after,
 }: PageOptions): Promise<Page<Order>> {
-  const after = cursor ? decodeCursor(cursor) : null;
   return toPage(await repo.listFailedOrders(limit + 1, after), limit);
 }

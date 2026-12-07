@@ -2,7 +2,6 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
 import {
-  CURSOR_ENCODING,
   INVALID_CURSOR_MESSAGE,
   INVALID_REQUEST_MESSAGE,
   MAX_PAGE_SIZE,
@@ -17,6 +16,12 @@ import {
 import { SyncEventStatuses } from '../src/sync-events/constants.js';
 import { DEFAULT_CURRENCY } from './support/constants.js';
 import {
+  IMPOSSIBLE_DATE_CURSOR_KEY,
+  INVALID_IDS,
+  NOT_A_CURSOR,
+  toRawCursor,
+} from './support/id-and-cursor.constants.js';
+import {
   insertOrder,
   insertPayment,
   insertSyncEvent,
@@ -28,6 +33,7 @@ import type {
 } from './support/interfaces/orders-api.interface.js';
 import {
   BAD_ID,
+  CURSOR_PARAM_PATH,
   EVENT_1_CREATED_AT,
   EVENT_2_CREATED_AT,
   EVENT_3_CREATED_AT,
@@ -48,8 +54,6 @@ import {
   FIRST_PAYMENT_CREATED_AT,
   HIGH_MICROS_CREATED_AT,
   ID_PARAM_PATH,
-  IMPOSSIBLE_DATE_CURSOR_KEY,
-  INVALID_IDS,
   LOW_MICROS_CREATED_AT,
   NOT_FAILED_CREATED_AT,
   OLD_EVENT_CREATED_AT,
@@ -70,6 +74,11 @@ import {
 } from './support/orders-api.constants.js';
 
 const app = createApp();
+
+const INVALID_CURSOR_BODY = {
+  error: INVALID_REQUEST_MESSAGE,
+  issues: [{ path: CURSOR_PARAM_PATH, message: INVALID_CURSOR_MESSAGE }],
+};
 
 async function removeFixtures(): Promise<void> {
   const owned = `SELECT id FROM orders WHERE store = '${ORDERS_API_STORE}'`;
@@ -217,6 +226,12 @@ describe('GET /orders/failed', () => {
       `${FAILED_PATH}?limit=${PAGE_SIZE_ONE}&cursor=${page1.body.next_cursor}`,
     );
     expect(page2.body.items.map((o: IdRow) => o.id)).toEqual([a]);
+  });
+
+  it('returns the cursor as the invalid field for a cursor that is not one', async () => {
+    const res = await request(app).get(`${FAILED_PATH}?cursor=${NOT_A_CURSOR}`);
+    expect(res.status).toBe(HttpStatuses.BAD_REQUEST);
+    expect(res.body).toEqual(INVALID_CURSOR_BODY);
   });
 
   it.each(FAILED_QUERY_ERRORS)('returns 400 for %s', async (qs) => {
@@ -374,13 +389,11 @@ describe('GET /orders/:id/events', () => {
       createdAt: ORDER_CREATED_AT,
       status: OrderStatuses.PAID,
     });
-    const cursor = Buffer.from(
-      JSON.stringify(IMPOSSIBLE_DATE_CURSOR_KEY),
-    ).toString(CURSOR_ENCODING);
+    const cursor = toRawCursor(IMPOSSIBLE_DATE_CURSOR_KEY);
     const res = await request(app).get(
       `${ORDERS_PATH}/${orderId}/events?cursor=${cursor}`,
     );
     expect(res.status).toBe(HttpStatuses.BAD_REQUEST);
-    expect(res.body.error).toBe(INVALID_CURSOR_MESSAGE);
+    expect(res.body).toEqual(INVALID_CURSOR_BODY);
   });
 });
