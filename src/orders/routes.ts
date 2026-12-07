@@ -1,40 +1,25 @@
 import { Router } from 'express';
-import { z } from 'zod';
-import {
-  DEFAULT_PAGE_SIZE,
-  MAX_PAGE_SIZE,
-  MIN_PAGE_SIZE,
-} from '../lib/constants.js';
-import { bigintIdSchema, parseOr400 } from '../lib/validate.js';
+import { listOrdersQuery, orderIdParams } from './schemas/orders.schema.js';
 import * as service from './service.js';
-
-const idParams = z.object({ id: bigintIdSchema });
-
-const listQuery = z.object({
-  limit: z.coerce
-    .number()
-    .int()
-    .min(MIN_PAGE_SIZE)
-    .max(MAX_PAGE_SIZE)
-    .default(DEFAULT_PAGE_SIZE),
-  cursor: z.string().min(1).optional(),
-});
 
 export const ordersRouter = Router();
 
+// The HTTP edge: parse params and query here; a ZodError reaches the app's
+// error handler, which answers 400. Services only see typed values.
+
 // Registered before /:id so "failed" is not read as an id.
 ordersRouter.get('/failed', async (req, res) => {
-  const query = parseOr400(listQuery, req.query);
-  res.json(await service.listFailedOrders(query));
+  const page = listOrdersQuery.parse(req.query);
+  res.json(await service.listFailedOrders(page));
 });
 
 ordersRouter.get('/:id', async (req, res) => {
-  const { id } = parseOr400(idParams, req.params);
+  const { id } = orderIdParams.parse(req.params);
   res.json(await service.getOrder(id));
 });
 
 ordersRouter.get('/:id/events', async (req, res) => {
-  const { id } = parseOr400(idParams, req.params);
-  const query = parseOr400(listQuery, req.query);
-  res.json(await service.listOrderEvents(id, query));
+  const { id } = orderIdParams.parse(req.params);
+  const page = listOrdersQuery.parse(req.query);
+  res.json(await service.listOrderEvents(id, page));
 });

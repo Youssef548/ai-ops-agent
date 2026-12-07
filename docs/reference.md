@@ -48,7 +48,9 @@ Logs are written to **stderr** as JSON, pretty-printed when `NODE_ENV=developmen
 
 On `SIGTERM` or `SIGINT` the server stops accepting connections, waits for requests in progress, closes the database pool and exits with code 0. The container runs `node dist/server.js` directly so the signal reaches it.
 
-The two list endpoints take `limit` (1 to 100, default 20) and `cursor` (the opaque `next_cursor` of the previous page; `null` on the last page). An invalid `:id`, `limit` or `cursor` gives `400 {"error":"Invalid request","issues":[{"path","message"}]}`; a bad `cursor` gives `400 {"error":"Invalid cursor"}`.
+The two list endpoints take `limit` (1 to 100, default 20) and `cursor` (the opaque `next_cursor` of the previous page; `null` on the last page). An invalid `:id`, `limit` or `cursor` gives `400 {"error":"Invalid request","issues":[{"path","message"}]}`, one issue per problem; a bad `cursor` is `{"path":"cursor","message":"Invalid cursor"}`.
+
+Each route parses its params and query with the schemas in [`src/orders/schemas/orders.schema.ts`](../src/orders/schemas/orders.schema.ts); the service takes typed values and throws plain domain errors. The error handler in [`src/app.ts`](../src/app.ts) is the only place they become HTTP answers: a `ZodError` is the `400` above and a `NotFoundError` is `404 {"error":"<message>"}`.
 
 Planned: `POST /agent/ask` (M2); `POST /actions/:id/approve` and `POST /actions/:id/reject` (M3).
 
