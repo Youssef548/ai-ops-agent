@@ -13,7 +13,7 @@ import {
   VALID_CURSOR_KEY,
   VALID_IDS,
   toRawCursor,
-} from './support/cursor.constants.js';
+} from './support/id-and-cursor.constants.js';
 
 describe('bigintIdSchema', () => {
   it.each(VALID_IDS)('accepts %s', (id) => {
