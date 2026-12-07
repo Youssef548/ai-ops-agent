@@ -1,12 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { pool } from '../../src/lib/db.js';
-import {
-  ActionStatuses,
-  ActionTypes,
-  OrderStatuses,
-  PaymentStatuses,
-  SyncEventStatuses,
-} from '../../src/lib/statuses.js';
+import { ActionStatuses, ActionTypes } from '../../src/actions/constants.js';
+import { OrderStatuses, PaymentStatuses } from '../../src/orders/constants.js';
+import { SyncEventStatuses } from '../../src/sync-events/constants.js';
 import {
   CHARGE_ID_PREFIX,
   DEFAULT_CURRENCY,

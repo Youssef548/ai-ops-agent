@@ -4,13 +4,17 @@ import {
   ActionStatus,
   ActionStatuses,
   ActionTypes,
+} from '../src/actions/constants.js';
+import {
   OrderStatus,
   OrderStatuses,
   PaymentStatus,
   PaymentStatuses,
+} from '../src/orders/constants.js';
+import {
   SyncEventStatus,
   SyncEventStatuses,
-} from '../src/lib/statuses.js';
+} from '../src/sync-events/constants.js';
 import {
   CURRENCY_LENGTH,
   DEFAULT_CURRENCY,

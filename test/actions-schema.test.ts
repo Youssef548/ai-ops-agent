@@ -5,7 +5,7 @@ import {
   ActionStatus,
   ActionStatuses,
   ActionTypes,
-} from '../src/lib/statuses.js';
+} from '../src/actions/constants.js';
 import {
   PG_CHECK_VIOLATION,
   PG_UNIQUE_VIOLATION,

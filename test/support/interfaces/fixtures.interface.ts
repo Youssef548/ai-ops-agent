@@ -1,10 +1,12 @@
 import type {
   ActionStatus,
   ActionType,
+} from '../../../src/actions/constants.js';
+import type {
   OrderStatus,
   PaymentStatus,
-  SyncEventStatus,
-} from '../../../src/lib/statuses.js';
+} from '../../../src/orders/constants.js';
+import type { SyncEventStatus } from '../../../src/sync-events/constants.js';
 
 export interface OrderFixtureOptions {
   externalId?: string;

@@ -3,12 +3,11 @@ import { closePool, pool } from '../src/lib/db.js';
 import {
   ActionStatuses,
   ActionTypes,
-  AuditActors,
   OPEN_ACTION_STATUSES,
-  OrderStatuses,
-  PaymentStatuses,
-  SyncEventStatuses,
-} from '../src/lib/statuses.js';
+} from '../src/actions/constants.js';
+import { AuditActors } from '../src/audit/constants.js';
+import { OrderStatuses, PaymentStatuses } from '../src/orders/constants.js';
+import { SyncEventStatuses } from '../src/sync-events/constants.js';
 import { QUOTED_VALUE_PATTERN } from './support/constants.js';
 import type {
   ConstraintDefRow,

@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { closePool } from '../src/lib/db.js';
-import { OrderStatuses } from '../src/lib/statuses.js';
+import { OrderStatuses } from '../src/orders/constants.js';
 import { PAGE_SIZE, UNKNOWN_ORDER_ID } from './support/constants.js';
 import { explainIndexes } from './support/explain.js';
 
