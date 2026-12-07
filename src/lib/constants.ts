@@ -21,5 +21,6 @@ export const TIMESTAMPTZ_TEXT =
   /^([1-9]\d{3})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01]) ([01]\d|2[0-3]):[0-5]\d:[0-5]\d(\.\d{1,6})?([+-](0\d|1[0-5])(:[0-5]\d)?)?$/;
 
 // Cursor wire format
+export const MIN_CURSOR_LENGTH = 1;
 export const CURSOR_ENCODING = 'base64url';
 export const CURSOR_TEXT_ENCODING = 'utf8';

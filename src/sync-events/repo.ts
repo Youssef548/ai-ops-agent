@@ -1,10 +1,11 @@
 import { pool } from '../lib/db.js';
 import type { NewSyncEventRow } from './interfaces/sync-events.interface.js';
+import type { IdRow } from './interfaces/sync-events-rows.interface.js';
 
 export async function findOrderIdByExternalId(
   externalId: string,
 ): Promise<string | null> {
-  const { rows } = await pool.query<{ id: string }>(
+  const { rows } = await pool.query<IdRow>(
     'SELECT id FROM orders WHERE external_id = $1',
     [externalId],
   );
@@ -15,7 +16,7 @@ export async function findOrderIdByExternalId(
 export async function insertEventIfNew(
   row: NewSyncEventRow,
 ): Promise<string | null> {
-  const { rows } = await pool.query<{ id: string }>(
+  const { rows } = await pool.query<IdRow>(
     `INSERT INTO sync_events (order_id, marketplace, external_event_id, status, error_code, error_message, payload)
      VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb)
      ON CONFLICT (marketplace, external_event_id) DO NOTHING

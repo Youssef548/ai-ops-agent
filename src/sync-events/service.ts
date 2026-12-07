@@ -1,51 +1,24 @@
-import { z } from 'zod';
-import { HttpError, NotFoundError } from '../lib/errors.js';
-import { HttpStatuses } from '../lib/http-status.js';
-import {
-  ERROR_CODE_MAX_LENGTH,
-  ERROR_MESSAGE_MAX_LENGTH,
-  EXTERNAL_EVENT_ID_MAX_LENGTH,
-  MARKETPLACE_MAX_LENGTH,
-  MIN_TEXT_LENGTH,
-  SyncEventStatuses,
-} from './constants.js';
+import { NotFoundError } from '../lib/errors.js';
+import { ORDER_NOT_FOUND_PREFIX } from './constants.js';
 import type { IngestResult } from './interfaces/sync-events.interface.js';
 import { findOrderIdByExternalId, insertEventIfNew } from './repo.js';
-
-export const syncEventInput = z.object({
-  marketplace: z.string().min(MIN_TEXT_LENGTH).max(MARKETPLACE_MAX_LENGTH),
-  externalEventId: z
-    .string()
-    .min(MIN_TEXT_LENGTH)
-    .max(EXTERNAL_EVENT_ID_MAX_LENGTH),
-  orderExternalId: z.string().min(MIN_TEXT_LENGTH),
-  status: z.enum(SyncEventStatuses),
-  errorCode: z.string().max(ERROR_CODE_MAX_LENGTH).optional(),
-  errorMessage: z.string().max(ERROR_MESSAGE_MAX_LENGTH).optional(),
-  payload: z.record(z.string(), z.unknown()).default({}),
-});
-
-export type SyncEventInput = z.input<typeof syncEventInput>;
+import type { SyncEventInput } from './schemas/sync-event.schema.js';
 
 export type { IngestResult };
 
 /**
  * Stores a marketplace event once; a repeated (marketplace, externalEventId)
- * returns { inserted: false } and writes nothing.
+ * returns { inserted: false } and writes nothing. The caller parses its input
+ * with `syncEventInput` first; an unknown order throws `NotFoundError`.
  */
-export async function ingestEvent(input: unknown): Promise<IngestResult> {
-  const parsed = syncEventInput.safeParse(input);
-  if (!parsed.success) {
-    throw new HttpError(
-      HttpStatuses.BAD_REQUEST,
-      z.prettifyError(parsed.error),
-    );
-  }
-  const event = parsed.data;
-
+export async function ingestEvent(
+  event: SyncEventInput,
+): Promise<IngestResult> {
   const orderId = await findOrderIdByExternalId(event.orderExternalId);
   if (orderId === null) {
-    throw new NotFoundError(`Order not found: ${event.orderExternalId}`);
+    throw new NotFoundError(
+      `${ORDER_NOT_FOUND_PREFIX}${event.orderExternalId}`,
+    );
   }
 
   const id = await insertEventIfNew({

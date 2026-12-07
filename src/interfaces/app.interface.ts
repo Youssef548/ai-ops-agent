@@ -2,5 +2,4 @@
 export interface ThrownError {
   status?: unknown;
   statusCode?: unknown;
-  issues?: unknown;
 }
