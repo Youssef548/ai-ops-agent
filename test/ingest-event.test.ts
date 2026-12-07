@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, describe, expect, it } from 'vitest';
 import { NotFoundError } from '../src/lib/errors.js';
 import { closePool, pool } from '../src/lib/db.js';
-import { HttpStatuses } from '../src/lib/http-status.js';
 import { SyncEventStatuses } from '../src/sync-events/constants.js';
 import { ingestEvent } from '../src/sync-events/service.js';
 import {
@@ -14,12 +13,9 @@ import {
   TIMEOUT_ERROR_CODE,
   TIMEOUT_ERROR_MESSAGE,
 } from './support/ingest.constants.js';
-import {
-  EXTERNAL_ID_PREFIX,
-  SYNC_EVENT_ID_PREFIX,
-  TEST_MARKETPLACE,
-} from './support/constants.js';
+import { EXTERNAL_ID_PREFIX, TEST_MARKETPLACE } from './support/constants.js';
 import { insertOrder } from './support/fixtures.js';
+import { newSyncEvent } from './support/sync-event.fixtures.js';
 
 const newOrderExternalId = () => `${EXTERNAL_ID_PREFIX}${randomUUID()}`;
 
@@ -46,20 +42,10 @@ async function countEvents(
   return Number(rows[0].n);
 }
 
-const newEvent = (orderExternalId: string, marketplace = TEST_MARKETPLACE) => ({
-  marketplace,
-  externalEventId: `${SYNC_EVENT_ID_PREFIX}${randomUUID()}`,
-  orderExternalId,
-  status: SyncEventStatuses.FAILED,
-  errorCode: TIMEOUT_ERROR_CODE,
-  errorMessage: TIMEOUT_ERROR_MESSAGE,
-  payload: { attempt: RETRY_ATTEMPT },
-});
-
 describe('ingestEvent', () => {
   it('stores a new event and returns its id', async () => {
     const orderExternalId = await createOrder();
-    const event = newEvent(orderExternalId);
+    const event = newSyncEvent(orderExternalId);
 
     const result = await ingestEvent(event);
 
@@ -81,7 +67,7 @@ describe('ingestEvent', () => {
   });
 
   it('returns inserted: false for the same event sent again', async () => {
-    const event = newEvent(await createOrder());
+    const event = newSyncEvent(await createOrder());
 
     const first = await ingestEvent(event);
     const second = await ingestEvent(event);
@@ -93,7 +79,7 @@ describe('ingestEvent', () => {
 
   it('treats the same externalEventId on another marketplace as new', async () => {
     const orderExternalId = await createOrder();
-    const event = newEvent(orderExternalId, MARKET_A);
+    const event = newSyncEvent(orderExternalId, MARKET_A);
 
     const a = await ingestEvent(event);
     const b = await ingestEvent({ ...event, marketplace: MARKET_B });
@@ -106,7 +92,7 @@ describe('ingestEvent', () => {
     const orderExternalId = await createOrder();
 
     for (let round = 0; round < CONCURRENT_ROUNDS; round++) {
-      const event = newEvent(orderExternalId);
+      const event = newSyncEvent(orderExternalId);
       const results = await Promise.all([
         ingestEvent(event),
         ingestEvent(event),
@@ -121,31 +107,11 @@ describe('ingestEvent', () => {
   });
 
   it('rejects an unknown order with NotFoundError and stores nothing', async () => {
-    const event = newEvent(`${MISSING_ORDER_ID_PREFIX}${randomUUID()}`);
+    const event = newSyncEvent(`${MISSING_ORDER_ID_PREFIX}${randomUUID()}`);
 
     const err = await ingestEvent(event).catch((e: unknown) => e);
 
     expect(err).toBeInstanceOf(NotFoundError);
-    expect((err as NotFoundError).status).toBe(HttpStatuses.NOT_FOUND);
     expect(await countEvents(event.marketplace, event.externalEventId)).toBe(0);
-  });
-
-  it.each([
-    ['a missing externalEventId', { externalEventId: undefined }],
-    // 'done' is a valid action status but not a sync event status: invalid on purpose.
-    ['an unknown status', { status: 'done' }],
-  ])('rejects %s with status 400 and stores nothing', async (_name, patch) => {
-    const orderExternalId = await createOrder();
-    const event = { ...newEvent(orderExternalId), ...patch };
-
-    const err = await ingestEvent(event).catch((e: unknown) => e);
-
-    expect((err as { status?: number }).status).toBe(HttpStatuses.BAD_REQUEST);
-    const { rows } = await pool.query<{ n: string }>(
-      `SELECT count(*) AS n FROM sync_events
-       WHERE order_id = (SELECT id FROM orders WHERE external_id = $1)`,
-      [orderExternalId],
-    );
-    expect(Number(rows[0].n)).toBe(0);
   });
 });

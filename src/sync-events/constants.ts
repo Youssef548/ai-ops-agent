@@ -15,3 +15,5 @@ export const MARKETPLACE_MAX_LENGTH = 50;
 export const EXTERNAL_EVENT_ID_MAX_LENGTH = 200;
 export const ERROR_CODE_MAX_LENGTH = 100;
 export const ERROR_MESSAGE_MAX_LENGTH = 2000;
+
+export const ORDER_NOT_FOUND_PREFIX = 'Order not found: ';
