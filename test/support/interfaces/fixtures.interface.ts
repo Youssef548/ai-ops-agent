@@ -7,12 +7,16 @@ import type {
 } from '../../../src/lib/statuses.js';
 
 export interface OrderFixtureOptions {
+  externalId?: string;
+  store?: string;
+  createdAt?: string;
   currency?: string;
   status?: OrderStatus;
   totalCents?: number;
 }
 
 export interface PaymentFixtureOptions {
+  createdAt?: string;
   amountCents?: number;
   refundedCents?: number;
   currency?: string;
@@ -21,6 +25,12 @@ export interface PaymentFixtureOptions {
 
 export interface SyncEventFixtureOptions {
   status?: SyncEventStatus;
+  marketplace?: string;
+  externalEventId?: string;
+  errorCode?: string;
+  errorMessage?: string;
+  payload?: Record<string, unknown>;
+  createdAt?: string;
 }
 
 export interface ActionFixtureOptions {

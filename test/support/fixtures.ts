@@ -35,21 +35,18 @@ export async function insertOrder(
   options: OrderFixtureOptions = {},
 ): Promise<string> {
   const {
+    externalId = `${EXTERNAL_ID_PREFIX}${randomUUID()}`,
+    store = TEST_STORE,
+    createdAt = null,
     currency = DEFAULT_CURRENCY,
     status = OrderStatuses.PAID,
     totalCents = DEFAULT_TOTAL_CENTS,
   } = options;
   const { rows } = await pool.query<IdRow>(
-    `INSERT INTO orders (external_id, store, total_cents, currency, status)
-     VALUES ($1, $2, $3, $4, $5)
+    `INSERT INTO orders (external_id, store, total_cents, currency, status, created_at)
+     VALUES ($1, $2, $3, $4, $5, COALESCE($6::timestamptz, now()))
      RETURNING id`,
-    [
-      `${EXTERNAL_ID_PREFIX}${randomUUID()}`,
-      TEST_STORE,
-      totalCents,
-      currency,
-      status,
-    ],
+    [externalId, store, totalCents, currency, status, createdAt],
   );
   return rows[0].id;
 }
@@ -59,14 +56,15 @@ export async function insertPayment(
   options: PaymentFixtureOptions = {},
 ): Promise<string> {
   const {
+    createdAt = null,
     amountCents = DEFAULT_PAYMENT_AMOUNT_CENTS,
     refundedCents = DEFAULT_REFUNDED_CENTS,
     currency = DEFAULT_CURRENCY,
     status = PaymentStatuses.SUCCEEDED,
   } = options;
   const { rows } = await pool.query<IdRow>(
-    `INSERT INTO payments (order_id, provider_charge_id, amount_cents, currency, refunded_cents, status)
-     VALUES ($1, $2, $3, $4, $5, $6)
+    `INSERT INTO payments (order_id, provider_charge_id, amount_cents, currency, refunded_cents, status, created_at)
+     VALUES ($1, $2, $3, $4, $5, $6, COALESCE($7::timestamptz, now()))
      RETURNING id`,
     [
       orderId,
@@ -75,6 +73,7 @@ export async function insertPayment(
       currency,
       refundedCents,
       status,
+      createdAt,
     ],
   );
   return rows[0].id;
@@ -92,16 +91,28 @@ export async function insertSyncEvent(
   orderId: string,
   options: SyncEventFixtureOptions = {},
 ): Promise<string> {
-  const { status = SyncEventStatuses.SUCCEEDED } = options;
+  const {
+    status = SyncEventStatuses.SUCCEEDED,
+    marketplace = TEST_MARKETPLACE,
+    externalEventId = `${SYNC_EVENT_ID_PREFIX}${randomUUID()}`,
+    errorCode = null,
+    errorMessage = null,
+    payload = {},
+    createdAt = null,
+  } = options;
   const { rows } = await pool.query<IdRow>(
-    `INSERT INTO sync_events (order_id, marketplace, external_event_id, status)
-     VALUES ($1, $2, $3, $4)
+    `INSERT INTO sync_events (order_id, marketplace, external_event_id, status, error_code, error_message, payload, created_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, COALESCE($8::timestamptz, now()))
      RETURNING id`,
     [
       orderId,
-      TEST_MARKETPLACE,
-      `${SYNC_EVENT_ID_PREFIX}${randomUUID()}`,
+      marketplace,
+      externalEventId,
       status,
+      errorCode,
+      errorMessage,
+      JSON.stringify(payload),
+      createdAt,
     ],
   );
   return rows[0].id;
