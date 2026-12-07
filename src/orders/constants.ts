@@ -20,3 +20,5 @@ export const PaymentStatuses = {
 } as const;
 export type PaymentStatus =
   (typeof PaymentStatuses)[keyof typeof PaymentStatuses];
+
+export const ORDER_NOT_FOUND_MESSAGE = 'Order not found';

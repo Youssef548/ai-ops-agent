@@ -6,11 +6,13 @@ import {
   MAX_ERROR_STATUS,
   MIN_ERROR_STATUS,
 } from './lib/http-status.js';
+import { ordersRouter } from './orders/routes.js';
 import {
   BAD_REQUEST_MESSAGE,
   HEALTH_BODY,
   INTERNAL_ERROR_MESSAGE,
   NOT_FOUND_MESSAGE,
+  ORDERS_MOUNT_PATH,
   READY_BODY,
   UNAVAILABLE_BODY,
 } from './constants.js';
@@ -52,6 +54,8 @@ export function createApp(): express.Express {
       res.status(HttpStatuses.SERVICE_UNAVAILABLE).json(UNAVAILABLE_BODY);
     }
   });
+
+  app.use(ORDERS_MOUNT_PATH, ordersRouter);
 
   app.use((_req, res) => {
     res.status(HttpStatuses.NOT_FOUND).json({ error: NOT_FOUND_MESSAGE });
