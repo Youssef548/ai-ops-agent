@@ -8,3 +8,10 @@ export const SyncEventStatuses = {
 } as const;
 export type SyncEventStatus =
   (typeof SyncEventStatuses)[keyof typeof SyncEventStatuses];
+
+// Limits of the sync_events text columns' input, enforced at the ingest boundary.
+export const MIN_TEXT_LENGTH = 1;
+export const MARKETPLACE_MAX_LENGTH = 50;
+export const EXTERNAL_EVENT_ID_MAX_LENGTH = 200;
+export const ERROR_CODE_MAX_LENGTH = 100;
+export const ERROR_MESSAGE_MAX_LENGTH = 2000;

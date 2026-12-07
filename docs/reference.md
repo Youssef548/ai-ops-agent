@@ -47,6 +47,19 @@ On `SIGTERM` or `SIGINT` the server stops accepting connections, waits for reque
 
 Planned: `GET /orders/:id`, `GET /orders/:id/events` and `GET /orders/failed` (M1); `POST /agent/ask` (M2); `POST /actions/:id/approve` and `POST /actions/:id/reject` (M3).
 
+## Event ingest
+
+`ingestEvent(input)` in [`src/sync-events/service.ts`](../src/sync-events/service.ts) stores a marketplace event once. There is no HTTP route for it yet; the seed script (M1) and, later, a webhook endpoint call it.
+
+| Input                                                               | Result                                    |
+| ------------------------------------------------------------------- | ----------------------------------------- |
+| A new `(marketplace, externalEventId)`                              | `{ inserted: true, id }`                  |
+| The same pair again, even at the same moment                        | `{ inserted: false }`; nothing is written |
+| An `orderExternalId` that matches no order                          | `NotFoundError` (404)                     |
+| Missing fields, or `status` not `succeeded`, `failed` or `retrying` | `HttpError` (400) listing every problem   |
+
+It runs `INSERT … ON CONFLICT (marketplace, external_event_id) DO NOTHING RETURNING id`: one row back means new, none means duplicate. Sequence ids can have gaps, because a skipped insert still uses a value.
+
 ## Data model
 
 Two migrations: [`1796581385333_init.sql`](../migrations/1796581385333_init.sql) creates six tables and [`1796653876488_tighten-schema.sql`](../migrations/1796653876488_tighten-schema.sql) adds the stricter constraints and indexes. Money is stored in integer cents; `currency` is `text` holding three capital letters (`^[A-Z]{3}$`).
