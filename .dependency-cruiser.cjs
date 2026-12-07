@@ -9,6 +9,9 @@ const ADR = '(see docs/adr/0001-layout-and-llm-port.md)';
 
 const FEATURES = 'orders|sync-events|actions|audit';
 const DOORS_FILES = '^src/(app|server)\\.ts$';
+// A feature's schemas are a public contract like its service: they are plain
+// zod objects and derived types, importable by callers that parse input.
+const FEATURE_PUBLIC = '(service\\.ts|schemas/[^/]+\\.schema\\.ts)$';
 const DOORS_DIRS = '^src/(agent|mcp|worker)/';
 
 /** @type {import('dependency-cruiser').IConfiguration} */
@@ -56,22 +59,34 @@ module.exports = {
     {
       name: 'only-service-is-public',
       severity: 'error',
-      comment: `A feature may import another feature only through its service.ts. ${ADR}`,
+      comment: `A feature may import another feature only through its service.ts or schemas/*.schema.ts. ${ADR}`,
       from: { path: '^src/([^/]+)/', pathNot: `^src/(?!(${FEATURES})/)` },
       to: {
-        path: `^src/(${FEATURES})/(?!service\\.ts$)`,
+        path: `^src/(${FEATURES})/(?!${FEATURE_PUBLIC})`,
         pathNot: '^src/$1/',
       },
     },
     {
       name: 'only-service-is-public-outside-features',
       severity: 'error',
-      comment: `Doors and tools reach a feature only through its service.ts; a feature's routes.ts is imported only by src/app.ts. ${ADR}`,
+      comment: `Doors and tools reach a feature only through its service.ts or schemas/*.schema.ts; a feature's routes.ts is imported only by src/app.ts. ${ADR}`,
       from: {
         path: '^src/',
         pathNot: [`^src/(${FEATURES})/`, '^src/app\\.ts$'],
       },
-      to: { path: `^src/(${FEATURES})/(?!service\\.ts$)` },
+      to: { path: `^src/(${FEATURES})/(?!${FEATURE_PUBLIC})` },
+    },
+    {
+      name: 'service-repo-no-http',
+      severity: 'error',
+      comment: `service.ts and repo.ts hold business rules and SQL only: no express, no zod, no HTTP status codes and no schemas from src/lib/schemas/. Parsing happens at the HTTP edge (routes.ts) and the error handler in src/app.ts is the one HTTP mapping. ${ADR}`,
+      from: { path: '^src/[^/]+/(service|repo)\\.ts$' },
+      to: {
+        path: [
+          '(^|node_modules/)(@types/)?(express|zod)(/|$)',
+          '^src/lib/(http-status|schemas/)',
+        ],
+      },
     },
     {
       name: 'routes-through-service',

@@ -27,7 +27,8 @@ src/
 Rules:
 
 - Dependencies point inward: routes, agent, mcp and worker call services; services call repos. Nothing imports a route.
-- A feature is used by others only through its `service.ts`.
+- A feature is used by others only through its `service.ts` and its `schemas/*.schema.ts`.
+- `routes.ts` is the HTTP edge: it parses params and query with the feature's schemas. `service.ts` takes typed values and throws plain domain errors; `repo.ts` is SQL only. Neither imports `express`, `zod` or HTTP status codes. `src/app.ts` is the one place an error becomes an HTTP answer. zod is imported only in `schemas/*.schema.ts` files (lint rule `no-restricted-imports`, dependency rule `service-repo-no-http`).
 - Safety lives in `actions/service.ts` and the database's status check, never in a prompt. MCP clients may skip a human, so the server must not rely on one.
 
 Sources: Fowler, Service Layer (martinfowler.com/eaaCatalog/serviceLayer.html); Node.js Best Practices 1.1 and 1.2 (github.com/goldbergyoni/nodebestpractices).

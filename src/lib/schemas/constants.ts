@@ -9,3 +9,5 @@ export const NUL_TEXT_MESSAGE = 'must not contain a NUL character';
 export const ESCAPED_NUL_IN_JSON = /(?<!\\)(?:\\\\)*\\u0000/;
 export const NUL_JSON_MESSAGE =
   'must not contain a NUL character in any key or string';
+
+export const INVALID_ENVIRONMENT_PREFIX = 'Invalid environment:\n';

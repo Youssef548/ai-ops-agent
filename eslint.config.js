@@ -15,7 +15,13 @@ const INTERFACE_FILES = [
   'test/**/*.interface.ts',
 ];
 const DECLARATION_FILES = ['**/*.d.ts'];
+// zod is imported only in schema files; everything else works with the types
+// they derive. Schemas are parsed at the HTTP edge (routes), not in services.
+const SOURCE_FILES = ['**/src/**/*.ts'];
+const SCHEMA_FILES = ['**/schemas/*.schema.ts'];
 
+const ZOD_IMPORT_MESSAGE =
+  'zod is imported only in a schemas/*.schema.ts file. Parse at the edge (routes.ts), pass typed values to the service; to reach ZodError use lib/schemas/zod-error.schema.ts.';
 const SHARED_TYPES_MESSAGE =
   'Hand-written interfaces and types live in a *.interface.ts file (Rule 4). A type derived from a value, (typeof X)[keyof typeof X] or z.infer<typeof X>, may stay beside it.';
 const NAMED_SHAPES_MESSAGE =
@@ -40,13 +46,50 @@ const NAMED_SHAPES = [
       'A closed set of values is a const-object enum with a derived type (Rule 2), not a union of literals.',
   },
   {
-    selector: ':function > ObjectPattern > TSTypeAnnotation > TSTypeLiteral',
+    selector:
+      ':function > :matches(Identifier, ObjectPattern, AssignmentPattern, RestElement) > TSTypeAnnotation > TSTypeLiteral',
+    message: NAMED_SHAPES_MESSAGE,
+  },
+  {
+    selector:
+      ':function > AssignmentPattern > :matches(Identifier, ObjectPattern) > TSTypeAnnotation > TSTypeLiteral',
+    message: NAMED_SHAPES_MESSAGE,
+  },
+  {
+    selector: ':function > TSTypeAnnotation > TSTypeLiteral',
+    message: NAMED_SHAPES_MESSAGE,
+  },
+  {
+    selector:
+      'VariableDeclarator > :matches(Identifier, ObjectPattern, ArrayPattern) > TSTypeAnnotation > TSTypeLiteral',
+    message: NAMED_SHAPES_MESSAGE,
+  },
+  {
+    selector: 'CallExpression > TSTypeParameterInstantiation TSTypeLiteral',
     message: NAMED_SHAPES_MESSAGE,
   },
   {
     selector:
       'TSTypeAliasDeclaration TSTypeParameterInstantiation > TSTypeLiteral',
     message: NAMED_SHAPES_MESSAGE,
+  },
+];
+
+// The one block that sets no-restricted-imports: a later block that sets it
+// replaces this one, so never add a second.
+const schemaBlocks = [
+  {
+    files: SOURCE_FILES,
+    ignores: SCHEMA_FILES,
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [{ name: 'zod', message: ZOD_IMPORT_MESSAGE }],
+          patterns: [{ group: ['zod/*'], message: ZOD_IMPORT_MESSAGE }],
+        },
+      ],
+    },
   },
 ];
 
@@ -75,4 +118,5 @@ export default defineConfig([
   js.configs.recommended,
   tseslint.configs.recommended,
   ...conventionBlocks,
+  ...schemaBlocks,
 ]);

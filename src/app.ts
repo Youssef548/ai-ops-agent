@@ -1,5 +1,5 @@
 import express from 'express';
-import { ZodError } from 'zod';
+import { ZodError } from './lib/schemas/zod-error.schema.js';
 import { INVALID_REQUEST_MESSAGE } from './lib/constants.js';
 import { NotFoundError } from './lib/errors.js';
 import { logger } from './lib/logger.js';
