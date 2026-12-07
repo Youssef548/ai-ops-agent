@@ -49,16 +49,18 @@ Planned: `GET /orders/:id`, `GET /orders/:id/events` and `GET /orders/failed` (M
 
 ## Data model
 
-One migration, [`migrations/1796581385333_init.sql`](../migrations/1796581385333_init.sql), creates six tables. Money is stored in integer cents.
+Two migrations: [`1796581385333_init.sql`](../migrations/1796581385333_init.sql) creates six tables and [`1796653876488_tighten-schema.sql`](../migrations/1796653876488_tighten-schema.sql) adds the stricter constraints and indexes. Money is stored in integer cents; `currency` is `text` holding three capital letters (`^[A-Z]{3}$`).
 
-| Table         | Purpose                                                | Constraints today                                                                                                                      |
-| ------------- | ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `orders`      | Orders the agent investigates                          | `external_id` is unique; `total_cents >= 0`                                                                                            |
-| `payments`    | Charges and refunds per order                          | Own `currency`; `amount_cents >= 0`; `refunded_cents >= 0`                                                                             |
-| `sync_events` | Marketplace sync history, the agent's evidence         | Unique `(marketplace, external_event_id)`, so a repeated webhook is stored once                                                        |
-| `actions`     | Refunds and re-syncs proposed by the agent             | `status` is one of `proposed`, `approved`, `rejected`, `executing`, `done`, `failed` (default `proposed`); `idempotency_key` is unique |
-| `audit_log`   | Record of who did what                                 | `actor` is one of `agent`, `user`, `system`; append-only by convention, not yet enforced                                               |
-| `agent_runs`  | Every agent conversation, for debugging and evaluation | `tool_calls` stored as JSONB                                                                                                           |
+| Table         | Purpose                                                | Constraints today                                                                                                                                                                           |
+| ------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `orders`      | Orders the agent investigates                          | `external_id` is unique; `total_cents >= 0`; `currency` format; `status` is one of `pending`, `paid`, `synced`, `failed`, `cancelled`, `refunded`                                           |
+| `payments`    | Charges and refunds per order                          | Own `currency` (same format check); `amount_cents >= 0`; `refunded_cents >= 0` and `<= amount_cents`; `status` is one of `pending`, `succeeded`, `failed`, `partially_refunded`, `refunded` |
+| `sync_events` | Marketplace sync history, the agent's evidence         | Unique `(marketplace, external_event_id)`, so a repeated webhook is stored once; `status` is one of `succeeded`, `failed`, `retrying`                                                       |
+| `actions`     | Refunds and re-syncs proposed by the agent             | `status` is one of `proposed`, `approved`, `rejected`, `executing`, `done`, `failed` (default `proposed`); `idempotency_key` is unique                                                      |
+| `audit_log`   | Record of who did what                                 | `actor` is one of `agent`, `user`, `system`; append-only by convention, not yet enforced                                                                                                    |
+| `agent_runs`  | Every agent conversation, for debugging and evaluation | `tool_calls` stored as JSONB                                                                                                                                                                |
+
+Indexes: `sync_events (order_id, created_at DESC)`, `payments (order_id)`, `actions (order_id)`, and a partial index `orders (created_at DESC) WHERE status = 'failed'`, which queries use only when they write the literal `'failed'`.
 
 ## Project layout
 
