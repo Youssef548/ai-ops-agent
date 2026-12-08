@@ -15,6 +15,7 @@ import {
 import { insertOrder, pgError } from './support/fixtures.js';
 import {
   BIGINT_ID_PATTERN,
+  DATABASE_CLOCK_TOLERANCE_MS,
   EARLIER_PAYMENT_CREATED_AT,
   FIRST_PAYMENT_AMOUNT_CENTS,
   LATER_PAYMENT_CREATED_AT,
@@ -110,17 +111,17 @@ describe('createOrder', () => {
   });
 
   it('lets the database date an order and a payment that have no createdAt', async () => {
-    const before = Date.now();
-
     const created = await createOrder(newOrder({ payments: [newPayment()] }));
 
     const stored = await getOrder(created.id);
-    expect(new Date(stored.created_at).getTime()).toBeGreaterThanOrEqual(
-      before,
-    );
-    expect(
-      new Date(stored.payments[0].created_at).getTime(),
-    ).toBeGreaterThanOrEqual(before);
+    for (const createdAt of [
+      stored.created_at,
+      stored.payments[0].created_at,
+    ]) {
+      expect(Math.abs(Date.now() - new Date(createdAt).getTime())).toBeLessThan(
+        DATABASE_CLOCK_TOLERANCE_MS,
+      );
+    }
   });
 
   it('stores nothing when one payment breaks a constraint', async () => {
