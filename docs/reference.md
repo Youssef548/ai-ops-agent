@@ -47,6 +47,20 @@ On `SIGTERM` or `SIGINT` the server stops accepting connections, waits for reque
 
 Planned: `GET /orders/:id`, `GET /orders/:id/events` and `GET /orders/failed` (M1); `POST /agent/ask` (M2); `POST /actions/:id/approve` and `POST /actions/:id/reject` (M3).
 
+## Event ingest
+
+`ingestEvent(event)` in [`src/sync-events/service.ts`](../src/sync-events/service.ts) stores a marketplace event once. It takes an already-parsed `SyncEventInput` and does no validation: the caller parses its raw input with `syncEventInput` ([`src/sync-events/schemas/sync-event.schema.ts`](../src/sync-events/schemas/sync-event.schema.ts)) at its own edge and turns a `ZodError` into its own answer. There is no HTTP route for it yet; the seed script (M1) and, later, a webhook endpoint call it.
+
+| Input                                                                              | Result                                                         |
+| ---------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| A new `(marketplace, externalEventId)`                                             | `{ inserted: true, id }`                                       |
+| The same pair again, even at the same moment                                       | `{ inserted: false }`; nothing is written                      |
+| An `orderExternalId` that matches no order                                         | `NotFoundError`                                                |
+| Raw input with missing fields, or `status` not `succeeded`, `failed` or `retrying` | `syncEventInput` fails with a `ZodError` listing every problem |
+| Raw input with a NUL character in a text field, or in a payload key or string      | `syncEventInput` fails; Postgres cannot store NUL              |
+
+It runs `INSERT … ON CONFLICT (marketplace, external_event_id) DO NOTHING RETURNING id`: one row back means new, none means duplicate. Sequence ids can have gaps, because a skipped insert still uses a value.
+
 ## Data model
 
 Two migrations: [`1796581385333_init.sql`](../migrations/1796581385333_init.sql) creates six tables and [`1796653876488_tighten-schema.sql`](../migrations/1796653876488_tighten-schema.sql) adds the stricter constraints and indexes. Money is stored in integer cents; `currency` is `text` holding three capital letters (`^[A-Z]{3}$`).
