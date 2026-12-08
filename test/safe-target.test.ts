@@ -13,6 +13,9 @@ import {
   LOOPBACK_DATABASE_URL,
   LOOPBACK_TEST_DATABASE_URL,
   NOT_A_URL,
+  PORT_OVERRIDE_TEST_DATABASE_URL,
+  REMOTE_HOST_OVERRIDE_URL,
+  UNIX_SOCKET_DATABASE_URL,
   OTHER_PORT_TEST_DATABASE_URL,
   REMOTE_DATABASE_URL,
   SAFE_TARGET_INPUT,
@@ -114,6 +117,33 @@ describe('assertSafeTarget', () => {
         databaseUrl: REMOTE_DATABASE_URL,
       }),
     ).toThrow(REFUSE_REMOTE_HOST_MESSAGE);
+  });
+
+  it('refuses a remote host given as a ?host= override', () => {
+    expect(() =>
+      assertSafeTarget({
+        ...SAFE_TARGET_INPUT,
+        databaseUrl: REMOTE_HOST_OVERRIDE_URL,
+      }),
+    ).toThrow(REFUSE_REMOTE_HOST_MESSAGE);
+  });
+
+  it('refuses the test database reached through a ?port= override', () => {
+    expect(() =>
+      assertSafeTarget({
+        ...SAFE_TARGET_INPUT,
+        databaseUrl: PORT_OVERRIDE_TEST_DATABASE_URL,
+      }),
+    ).toThrow(REFUSE_TEST_DATABASE_MESSAGE);
+  });
+
+  it('allows a local Unix socket host', () => {
+    expect(() =>
+      assertSafeTarget({
+        ...SAFE_TARGET_INPUT,
+        databaseUrl: UNIX_SOCKET_DATABASE_URL,
+      }),
+    ).not.toThrow();
   });
 
   it('refuses a DATABASE_URL that is not a URL', () => {

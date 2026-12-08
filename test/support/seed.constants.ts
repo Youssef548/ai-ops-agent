@@ -65,6 +65,12 @@ export const OTHER_PORT_TEST_DATABASE_URL =
   'postgres://app:app@localhost:5434/aiops_test';
 export const REMOTE_DATABASE_URL =
   'postgres://app:app@db.example.com:5432/aiops';
+export const REMOTE_HOST_OVERRIDE_URL =
+  'postgres://app:app@localhost:5433/aiops?host=db.example.com';
+export const PORT_OVERRIDE_TEST_DATABASE_URL =
+  'postgres://app:app@localhost:5432/aiops_test?port=5433';
+export const UNIX_SOCKET_DATABASE_URL =
+  'postgres://app:app@localhost/aiops?host=/var/run/postgresql';
 export const NOT_A_URL = 'not a url';
 export const SAFE_TARGET_INPUT: SafeTargetInput = {
   nodeEnv: 'development',

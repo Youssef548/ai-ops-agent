@@ -115,7 +115,9 @@ export const DUPLICATE_DELIVERY_GAP_SECONDS = 2;
 
 // Safety checks of the seed command.
 export const PRODUCTION_NODE_ENV = 'production';
-export const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
+export const LOCAL_HOSTS = ['localhost', '127.0.0.1', '::1'];
+// pg reads a host that starts with this as a Unix socket directory on this machine.
+export const UNIX_SOCKET_PREFIX = '/';
 // What every entry of LOCAL_HOSTS counts as when two database URLs are compared.
 export const LOCAL_HOST_ALIAS = 'local';
 export const DEFAULT_POSTGRES_PORT = '5432';

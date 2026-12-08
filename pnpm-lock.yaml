@@ -51,6 +51,9 @@ importers:
       node-pg-migrate:
         specifier: ^9.0.1
         version: 9.0.1(@types/pg@8.23.1)(pg@8.23.1)
+      pg-connection-string:
+        specifier: 2.14.1
+        version: 2.14.1
       pino-pretty:
         specifier: ^13.2.0
         version: 13.2.0

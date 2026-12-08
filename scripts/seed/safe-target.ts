@@ -1,3 +1,4 @@
+import { parse } from 'pg-connection-string';
 import {
   DEFAULT_POSTGRES_PORT,
   LOCAL_HOST_ALIAS,
@@ -7,22 +8,28 @@ import {
   REFUSE_PRODUCTION_MESSAGE,
   REFUSE_REMOTE_HOST_MESSAGE,
   REFUSE_TEST_DATABASE_MESSAGE,
+  UNIX_SOCKET_PREFIX,
 } from './constants.js';
 import type {
   DatabaseTarget,
   SafeTargetInput,
 } from './interfaces/seed.interface.js';
 
-const isLocalHost = (host: string): boolean => LOCAL_HOSTS.includes(host);
+const isLocalHost = (host: string): boolean =>
+  LOCAL_HOSTS.includes(host) || host.startsWith(UNIX_SOCKET_PREFIX);
 
-// The parts of a URL that choose a database: the user, the password and
-// query options such as ?sslmode do not.
+// Reads the URL with pg's own parser, so ?host= and ?port= overrides count
+// exactly as they do when the pool connects. User, password and options such
+// as ?sslmode do not choose a database.
 function targetOf(databaseUrl: string): DatabaseTarget {
-  const url = new URL(databaseUrl);
+  // pg's parser accepts any text against a base URL; demand a full URL first.
+  new URL(databaseUrl);
+  const config = parse(databaseUrl);
+  const host = config.host ?? '';
   return {
-    host: isLocalHost(url.hostname) ? LOCAL_HOST_ALIAS : url.hostname,
-    port: url.port || DEFAULT_POSTGRES_PORT,
-    name: url.pathname,
+    host: isLocalHost(host) ? LOCAL_HOST_ALIAS : host,
+    port: config.port || DEFAULT_POSTGRES_PORT,
+    name: config.database ?? '',
   };
 }
 
