@@ -1,6 +1,6 @@
 import { pool } from '../lib/db.js';
+import type { IdRow } from '../lib/interfaces/id-row.interface.js';
 import type { NewSyncEventRow } from './interfaces/sync-events.interface.js';
-import type { IdRow } from './interfaces/sync-events-rows.interface.js';
 
 export async function findOrderIdByExternalId(
   externalId: string,

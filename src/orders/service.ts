@@ -10,6 +10,11 @@ import type {
   OrderWithPayments,
   SyncEvent,
 } from './interfaces/orders.interface.js';
+import type {
+  CreatedOrder,
+  NewOrder,
+  NewPayment,
+} from './interfaces/orders-write.interface.js';
 import * as repo from './repo.js';
 
 export type {
@@ -18,6 +23,11 @@ export type {
   Payment,
   SyncEvent,
 } from './interfaces/orders.interface.js';
+export type {
+  CreatedOrder,
+  NewOrder,
+  NewPayment,
+} from './interfaces/orders-write.interface.js';
 export type {
   Page,
   PageOptions,
@@ -47,4 +57,18 @@ export async function listFailedOrders({
   after,
 }: PageOptions): Promise<Page<Order>> {
   return toPage(await repo.listFailedOrders(limit + 1, after), limit);
+}
+
+/** Stores an order with its payments in one transaction; returns their ids. */
+export async function createOrder(input: NewOrder): Promise<CreatedOrder> {
+  const { payments, ...order } = input;
+  return repo.insertOrderWithPayments(order, payments);
+}
+
+/** Adds a payment to an existing order; returns the payment id. */
+export async function addPayment(
+  orderId: string,
+  input: NewPayment,
+): Promise<string> {
+  return repo.insertPayment(orderId, input);
 }

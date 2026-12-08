@@ -8,6 +8,7 @@ import {
 } from '../src/lib/constants.js';
 import { closePool, pool } from '../src/lib/db.js';
 import { HttpStatuses } from '../src/lib/http-status.js';
+import type { IdRow } from '../src/lib/interfaces/id-row.interface.js';
 import {
   ORDER_NOT_FOUND_MESSAGE,
   OrderStatuses,
@@ -26,7 +27,6 @@ import {
   insertPayment,
   insertSyncEvent,
 } from './support/fixtures.js';
-import type { IdRow } from './support/interfaces/fixtures.interface.js';
 import type {
   PaymentItem,
   StatusItem,
