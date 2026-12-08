@@ -105,13 +105,15 @@ module.exports = {
     {
       name: 'no-sql-outside-repos',
       severity: 'error',
-      comment: `Only repo.ts files, src/lib/, src/app.ts (/ready) and src/server.ts (closePool) may import src/lib/db.ts. ${ADR}`,
+      comment: `Only repo.ts files, src/lib/, src/app.ts (/ready), src/server.ts (closePool), script *.repository.ts files and script cli.ts entry points (closePool) may import src/lib/db.ts. ${ADR}`,
       from: {
         pathNot: [
           '^src/[^/]+/repo\\.ts$',
           '^src/lib/',
           '^src/app\\.ts$',
           '^src/server\\.ts$',
+          '^scripts/[^/]+/[^/]+\\.repository\\.ts$',
+          '^scripts/[^/]+/cli\\.ts$',
         ],
       },
       to: { path: '^src/lib/db\\.ts$' },

@@ -10,11 +10,12 @@
   "license": "MIT",
   "scripts": {
     "dev": "tsx watch src/server.ts",
+    "seed": "tsx scripts/seed/cli.ts",
     "db:up": "docker compose up -d db",
     "build": "tsc -p tsconfig.build.json",
     "start": "node dist/server.js",
     "lint": "eslint . && pnpm run depcheck",
-    "depcheck": "depcruise src --config .dependency-cruiser.cjs",
+    "depcheck": "depcruise src scripts --config .dependency-cruiser.cjs",
     "depgraph": "depcruise src --config .dependency-cruiser.cjs --include-only '^src' --output-type mermaid > docs/architecture-imports.mmd",
     "format": "prettier --write .",
     "typecheck": "tsc --noEmit",

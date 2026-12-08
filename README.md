@@ -24,7 +24,7 @@ An AI operations assistant for e-commerce support teams, in development. The goa
 
 - An Express 5 API with separate liveness (`/health`) and readiness (`/ready`) checks, validated configuration and graceful shutdown.
 - A PostgreSQL schema for orders, payments, sync events, actions, audit log and agent runs, with constraints that reject invalid actions, statuses, currencies and refunds.
-- 30 tests that run against a real PostgreSQL database, locally and in CI.
+- 166 tests that run against a real PostgreSQL database, locally and in CI.
 - Architecture rules checked on every lint and CI run (see [Architecture](#architecture)).
 - A Docker Compose stack: database, a one-shot migration step, and the app.
 
@@ -35,37 +35,8 @@ $ curl -s localhost:3000/ready
 {"status":"ready"}
 
 $ pnpm test
- ✓ actions table safety constraints › rejects a second action with the same idempotency_key
- ✓ actions table safety constraints › rejects an action with a status outside the allowed list ('paid')
- ✓ actions table safety constraints › defaults a new action to 'proposed' with a generated idempotency_key
- ✓ health and readiness › GET /health returns 200 ok
- ✓ health and readiness › GET /ready returns 200 ready against the test database
- ✓ health and readiness › GET /ready returns 503 when the database query fails
- ✓ health and readiness › unknown route returns 404
- ✓ health and readiness › malformed JSON body returns 400 with an error string
- ✓ currency format › rejects orders.currency 'usd'
- ✓ currency format › rejects orders.currency 'US'
- ✓ currency format › rejects orders.currency 'USDX'
- ✓ currency format › rejects orders.currency 'U1D'
- ✓ currency format › accepts 'USD' and stores exactly three characters
- ✓ currency format › rejects payments.currency 'usd'
- ✓ currency format › rejects payments.currency 'US'
- ✓ currency format › accepts payments.currency 'EUR' without padding
- ✓ refund amount › rejects refunded_cents greater than amount_cents
- ✓ refund amount › accepts refunded_cents equal to amount_cents
- ✓ status CHECK constraints › rejects an unknown orders.status and accepts a valid one
- ✓ status CHECK constraints › rejects an unknown payments.status and accepts a valid one
- ✓ status CHECK constraints › rejects an unknown sync_events.status and accepts a valid one
- ✓ one open action per order and type › rejects a second open action with the same (order_id, type)
- ✓ one open action per order and type › allows a new open action once the first is 'done'
- ✓ one open action per order and type › allows a new open action once the first is 'rejected'
- ✓ one open action per order and type › allows an open action of a different type on the same order
- ✓ non-negative money columns › rejects a negative orders.total_cents
- ✓ non-negative money columns › rejects a negative payments.amount_cents
- ✓ non-negative money columns › rejects a negative payments.refunded_cents
- ✓ indexes are usable by the planned queries › serves an order timeline from sync_events_order_created_idx
- ✓ indexes are usable by the planned queries › serves the failed-orders list from orders_failed_created_idx (literal 'failed')
-      Tests  30 passed (30)
+ Test Files  14 passed (14)
+      Tests  166 passed (166)
 ```
 
 ## Target design

@@ -1,11 +1,37 @@
 // Values of the seed script (scripts/seed/). The seed is deterministic: the
 // same seed number gives the same rows.
 
+// Order, charge and event ids end in the order index padded to this many digits.
+export const ID_PAD_WIDTH = 4;
 export const SEED_STORE = 'seed-store';
 export const DEFAULT_SEED = 20260101;
 export const DEFAULT_ORDER_COUNT = 500;
 // Every FAILURE_EVERY-th order (10, 20, 30, ...) fails, so 500 orders give 50 failures.
 export const FAILURE_EVERY = 10;
+
+// Command-line flags of `pnpm seed`, and what each accepts.
+export const SeedFlags = {
+  COUNT: 'count',
+  SEED: 'seed',
+  FAIL_EVERY: 'fail-every',
+  STORE: 'store',
+} as const;
+// Every flag takes a value; the schema turns the strings into numbers.
+export const SEED_ARG_OPTIONS = {
+  [SeedFlags.COUNT]: { type: 'string' },
+  [SeedFlags.SEED]: { type: 'string' },
+  [SeedFlags.FAIL_EVERY]: { type: 'string' },
+  [SeedFlags.STORE]: { type: 'string' },
+} as const;
+export const MIN_ORDER_COUNT = 1;
+// Ids are padded to ID_PAD_WIDTH digits (ORD-0001), so 9999 orders is the most that keeps them one width.
+export const MAX_ORDER_COUNT = 10 ** ID_PAD_WIDTH - 1;
+export const MIN_FAIL_EVERY = 1;
+export const MAX_FAIL_EVERY = MAX_ORDER_COUNT;
+export const MIN_SEED = 0;
+// faker's generator takes an unsigned 32-bit seed.
+export const MAX_SEED = 2 ** 32 - 1;
+export const MAX_STORE_LENGTH = 64;
 // faker treats this instant as "now", so dates do not depend on the run date.
 export const SEED_REF_DATE = '2026-01-01T00:00:00.000Z';
 
@@ -50,11 +76,11 @@ export const FailureErrorMessages: Record<FailureType, string> = {
 export const SEED_MARKETPLACES = ['ebay', 'amazon', 'etsy', 'shopify'];
 export const SEED_CURRENCIES = ['USD', 'EUR', 'GBP', 'CAD'];
 
-// Identifiers: prefix plus the 1-based order index, zero-padded.
+// Identifiers: prefix, the store, and the 1-based order index, zero-padded
+// (ORD-seed-store-0001).
 export const ORDER_ID_PREFIX = 'ORD-';
-export const CHARGE_ID_PREFIX = 'ch_seed_';
-export const EVENT_ID_PREFIX = 'evt_seed_';
-export const ID_PAD_WIDTH = 4;
+export const CHARGE_ID_PREFIX = 'ch_';
+export const EVENT_ID_PREFIX = 'evt_';
 export const ID_PAD_CHAR = '0';
 
 // Ranges of the generated values.
