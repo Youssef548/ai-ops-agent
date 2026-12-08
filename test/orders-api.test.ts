@@ -26,7 +26,7 @@ import {
   insertPayment,
   insertSyncEvent,
 } from './support/fixtures.js';
-import type { IdRow } from './support/interfaces/fixtures.interface.js';
+import type { IdRow } from '../src/sync-events/interfaces/sync-events-rows.interface.js';
 import type {
   PaymentItem,
   StatusItem,

@@ -1,3 +1,4 @@
+import type { IdRow } from '../../src/sync-events/interfaces/sync-events-rows.interface.js';
 import { randomUUID } from 'node:crypto';
 import { pool } from '../../src/lib/db.js';
 import { ActionStatuses, ActionTypes } from '../../src/actions/constants.js';
@@ -18,7 +19,6 @@ import {
 import type { PgError } from './interfaces/db-errors.interface.js';
 import type {
   ActionFixtureOptions,
-  IdRow,
   OrderFixtureOptions,
   PaymentFixtureOptions,
   PaymentRow,

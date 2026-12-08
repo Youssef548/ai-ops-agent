@@ -1,3 +1,8 @@
+import type {
+  OrderRow,
+  SyncEventRow,
+} from '../../../src/orders/interfaces/orders-rows.interface.js';
+
 // Rows the seed tests read back from the database.
 
 export interface CountRow {
@@ -9,19 +14,15 @@ export interface ErrorCodeCountRow {
   n: number;
 }
 
-export interface OrderSnapshotRow {
-  external_id: string;
-  total_cents: string;
-  currency: string;
-  status: string;
-  created_at: Date;
-}
+export type OrderSnapshotRow = Pick<
+  OrderRow,
+  'external_id' | 'total_cents' | 'currency' | 'status' | 'created_at'
+>;
 
-export interface EventSnapshotRow {
-  external_event_id: string;
-  error_code: string | null;
-  payload: Record<string, unknown>;
-}
+export type EventSnapshotRow = Pick<
+  SyncEventRow,
+  'external_event_id' | 'error_code' | 'payload'
+>;
 
 export interface NewestOrderRow {
   newest: Date;
