@@ -35,17 +35,24 @@ Logs are written to **stderr** as JSON, pretty-printed when `NODE_ENV=developmen
 
 ## HTTP API
 
-| Method and path | Response                                                                                    |
-| --------------- | ------------------------------------------------------------------------------------------- |
-| `GET /health`   | `200 {"status":"ok"}`: the process is alive. Does not touch the database.                   |
-| `GET /ready`    | `200 {"status":"ready"}` when `SELECT 1` succeeds, otherwise `503 {"status":"unavailable"}` |
-| Unknown route   | `404 {"error":"Not Found"}`                                                                 |
-| Malformed JSON  | `400 {"error":"<parser message>"}`                                                          |
-| Unhandled error | `500 {"error":"Internal Server Error"}`; details go to the log only                         |
+| Method and path          | Response                                                                                                      |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------- |
+| `GET /health`            | `200 {"status":"ok"}`: the process is alive. Does not touch the database.                                     |
+| `GET /ready`             | `200 {"status":"ready"}` when `SELECT 1` succeeds, otherwise `503 {"status":"unavailable"}`                   |
+| `GET /orders/:id`        | `200` the order with its `payments` (oldest first; money as integer cents). `404 {"error":"Order not found"}` |
+| `GET /orders/:id/events` | `200 {"items":[...],"next_cursor":...}`: the order's sync events, newest first. `404` for an unknown order    |
+| `GET /orders/failed`     | `200 {"items":[...],"next_cursor":...}`: orders with status `failed`, newest first                            |
+| Unknown route            | `404 {"error":"Not Found"}`                                                                                   |
+| Malformed JSON           | `400 {"error":"<parser message>"}`                                                                            |
+| Unhandled error          | `500 {"error":"Internal Server Error"}`; details go to the log only                                           |
 
 On `SIGTERM` or `SIGINT` the server stops accepting connections, waits for requests in progress, closes the database pool and exits with code 0. The container runs `node dist/server.js` directly so the signal reaches it.
 
-Planned: `GET /orders/:id`, `GET /orders/:id/events` and `GET /orders/failed` (M1); `POST /agent/ask` (M2); `POST /actions/:id/approve` and `POST /actions/:id/reject` (M3).
+The two list endpoints take `limit` (1 to 100, default 20) and `cursor` (the opaque `next_cursor` of the previous page; `null` on the last page). An invalid `:id`, `limit` or `cursor` gives `400 {"error":"Invalid request","issues":[{"path","message"}]}`, one issue per problem; a bad `cursor` is `{"path":"cursor","message":"Invalid cursor"}`.
+
+Each route parses its params and query with the schemas in [`src/orders/schemas/orders.schema.ts`](../src/orders/schemas/orders.schema.ts); the service takes typed values and throws plain domain errors. The error handler in [`src/app.ts`](../src/app.ts) is the only place they become HTTP answers: a `ZodError` is the `400` above and a `NotFoundError` is `404 {"error":"<message>"}`.
+
+Planned: `POST /agent/ask` (M2); `POST /actions/:id/approve` and `POST /actions/:id/reject` (M3).
 
 ## Event ingest
 
