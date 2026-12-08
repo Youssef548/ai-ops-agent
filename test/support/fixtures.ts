@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { pool } from '../../src/lib/db.js';
+import type { IdRow } from '../../src/lib/interfaces/id-row.interface.js';
 import { ActionStatuses, ActionTypes } from '../../src/actions/constants.js';
 import { OrderStatuses, PaymentStatuses } from '../../src/orders/constants.js';
+import { addPayment, createOrder } from '../../src/orders/service.js';
 import { SyncEventStatuses } from '../../src/sync-events/constants.js';
 import {
   CHARGE_ID_PREFIX,
@@ -18,7 +20,6 @@ import {
 import type { PgError } from './interfaces/db-errors.interface.js';
 import type {
   ActionFixtureOptions,
-  IdRow,
   OrderFixtureOptions,
   PaymentFixtureOptions,
   PaymentRow,
@@ -33,18 +34,21 @@ export async function insertOrder(
   const {
     externalId = `${EXTERNAL_ID_PREFIX}${randomUUID()}`,
     store = TEST_STORE,
-    createdAt = null,
+    createdAt,
     currency = DEFAULT_CURRENCY,
     status = OrderStatuses.PAID,
     totalCents = DEFAULT_TOTAL_CENTS,
   } = options;
-  const { rows } = await pool.query<IdRow>(
-    `INSERT INTO orders (external_id, store, total_cents, currency, status, created_at)
-     VALUES ($1, $2, $3, $4, $5, COALESCE($6::timestamptz, now()))
-     RETURNING id`,
-    [externalId, store, totalCents, currency, status, createdAt],
-  );
-  return rows[0].id;
+  const { id } = await createOrder({
+    externalId,
+    store,
+    createdAt,
+    currency,
+    status,
+    totalCents,
+    payments: [],
+  });
+  return id;
 }
 
 export async function insertPayment(
@@ -52,27 +56,20 @@ export async function insertPayment(
   options: PaymentFixtureOptions = {},
 ): Promise<string> {
   const {
-    createdAt = null,
+    createdAt,
     amountCents = DEFAULT_PAYMENT_AMOUNT_CENTS,
     refundedCents = DEFAULT_REFUNDED_CENTS,
     currency = DEFAULT_CURRENCY,
     status = PaymentStatuses.SUCCEEDED,
   } = options;
-  const { rows } = await pool.query<IdRow>(
-    `INSERT INTO payments (order_id, provider_charge_id, amount_cents, currency, refunded_cents, status, created_at)
-     VALUES ($1, $2, $3, $4, $5, $6, COALESCE($7::timestamptz, now()))
-     RETURNING id`,
-    [
-      orderId,
-      `${CHARGE_ID_PREFIX}${randomUUID()}`,
-      amountCents,
-      currency,
-      refundedCents,
-      status,
-      createdAt,
-    ],
-  );
-  return rows[0].id;
+  return addPayment(orderId, {
+    providerChargeId: `${CHARGE_ID_PREFIX}${randomUUID()}`,
+    amountCents,
+    refundedCents,
+    currency,
+    status,
+    createdAt,
+  });
 }
 
 export async function selectPayment(paymentId: string): Promise<PaymentRow> {
