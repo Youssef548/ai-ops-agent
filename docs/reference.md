@@ -109,7 +109,7 @@ Every `--fail-every`-th order (`ORD-seed-store-0010`, `ORD-seed-store-0020`, ...
 
 Order dates fall in the 90 days before 2026-01-01. Currencies are `USD`, `EUR`, `GBP` or `CAD`; marketplaces are `ebay`, `amazon`, `etsy` or `shopify`.
 
-`pnpm seed` refuses to run (non-zero exit, nothing written) when `NODE_ENV` is `production`, when `DATABASE_URL` names the same database as `TEST_DATABASE_URL` (same host, with `localhost`, `127.0.0.1` and `::1` counting as one; same port, `5432` when left out; same database name; user, password and options such as `?sslmode=disable` are ignored), or when the `DATABASE_URL` host is not `localhost`, `127.0.0.1` or `::1`. The script lives outside `src/` and is not part of the build; `@faker-js/faker` is a dev dependency.
+`pnpm seed` refuses to run (non-zero exit, nothing written) when `NODE_ENV` is `production`, when `DATABASE_URL` names the same database as `TEST_DATABASE_URL` (same host, with `localhost`, `127.0.0.1` and `::1` counting as one; same port, `5432` when left out; same database name; user, password and options such as `?sslmode=disable` are ignored), or when the `DATABASE_URL` host is not `localhost`, `127.0.0.1`, `::1` or a Unix socket directory. Both URLs are read with `pg-connection-string`, the parser `pg` itself uses, so `?host=` and `?port=` overrides count the way they do when the pool connects. The script lives outside `src/` and is not part of the build; `@faker-js/faker` is a dev dependency.
 
 ## Data model
 

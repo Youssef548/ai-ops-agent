@@ -36,7 +36,7 @@ $ curl -s localhost:3000/ready
 
 $ pnpm test
  Test Files  14 passed (14)
-      Tests  163 passed (163)
+      Tests  166 passed (166)
 ```
 
 ## Target design
