@@ -32,12 +32,12 @@ import {
   SKU_LENGTH,
   SKU_PREFIX,
 } from './constants.js';
+import type { SyncEventInput } from '../../src/sync-events/schemas/sync-event.schema.js';
 import type { FailureType } from './constants.js';
 import { failureScenarios, occurredAt } from './failure-scenarios.js';
 import type {
   OrderDraw,
   SeedData,
-  SeedEvent,
   SeedOptions,
   SeedOrder,
   SeedPayment,
@@ -150,7 +150,7 @@ function buildEvents(
   draw: OrderDraw,
   index: number,
   failureType: FailureType | null,
-): SeedEvent[] {
+): SyncEventInput[] {
   const base = {
     orderExternalId: draw.externalId,
     marketplace: draw.marketplace,
