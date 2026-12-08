@@ -6,18 +6,21 @@ import { defineConfig } from 'eslint/config';
 // relative to this single package. The file sets below are disjoint, because a
 // later block that sets no-restricted-syntax replaces an earlier one.
 const SOURCE = '**/src/**';
+const SCRIPTS = '**/scripts/**';
 const TEST_DIR = 'test/**/*.ts';
 const TEST_FILES = ['**/*.{test,spec}.ts'];
 const INTERFACE_FILES = [
   '**/src/**/interfaces/**/*.ts',
   '**/src/**/*.interface.ts',
+  '**/scripts/**/interfaces/**/*.ts',
+  '**/scripts/**/*.interface.ts',
   'test/**/interfaces/**/*.ts',
   'test/**/*.interface.ts',
 ];
 const DECLARATION_FILES = ['**/*.d.ts'];
 // zod is imported only in schema files; everything else works with the types
 // they derive. Schemas are parsed at the HTTP edge (routes), not in services.
-const SOURCE_FILES = ['**/src/**/*.ts'];
+const SOURCE_FILES = ['**/src/**/*.ts', '**/scripts/**/*.ts'];
 const SCHEMA_FILES = ['**/schemas/*.schema.ts'];
 
 const ZOD_IMPORT_MESSAGE =
@@ -95,7 +98,7 @@ const schemaBlocks = [
 
 const conventionBlocks = [
   {
-    files: [`${SOURCE}/*.ts`],
+    files: [`${SOURCE}/*.ts`, `${SCRIPTS}/*.ts`],
     ignores: [...TEST_FILES, ...INTERFACE_FILES, ...DECLARATION_FILES],
     rules: {
       'no-restricted-syntax': ['error', ...SHARED_TYPES, ...NAMED_SHAPES],
