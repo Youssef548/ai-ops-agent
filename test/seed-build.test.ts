@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildSeedData } from '../scripts/seed/build.js';
 import {
+  FAILURE_EVERY,
   FAILURE_TYPE_ORDER,
   FailureErrorCodes,
   FailureTypes,
@@ -8,12 +9,17 @@ import {
   SEED_REF_DATE,
 } from '../scripts/seed/constants.js';
 import type { FailureType } from '../scripts/seed/constants.js';
+import type { SeedOrder } from '../scripts/seed/interfaces/seed.interface.js';
 import { OrderStatuses, PaymentStatuses } from '../src/orders/constants.js';
 import { SyncEventStatuses } from '../src/sync-events/constants.js';
 import { syncEventInput } from '../src/sync-events/schemas/sync-event.schema.js';
 import {
   COUNT_WITH_ONE_FAILURE,
   COUNT_WITHOUT_FAILURE,
+  CUSTOM_COUNT,
+  CUSTOM_EXPECTED_BY_FAILURE_TYPE,
+  CUSTOM_EXPECTED_FAILED,
+  CUSTOM_FAIL_EVERY,
   DAYS_TO_MILLIS,
   EXPECTED_BY_FAILURE_TYPE,
   EXPECTED_DUPLICATE_DELIVERIES,
@@ -22,6 +28,7 @@ import {
   EXPECTED_SYNCED,
   FIRST_FAILED_ORDER_ID,
   FIRST_ORDER_ID,
+  FIRST_ORDER_ID_FAILING_EVERY_FIFTH,
   SEED_TEST_COUNT,
   SEED_TEST_OTHER_SEED,
   SEED_TEST_SEED,
@@ -38,14 +45,15 @@ const data = buildSeedData(options);
 const ordersOfType = (type: FailureType) =>
   data.orders.filter((o) => o.failureType === type);
 const paymentOf = (externalId: string) =>
-  data.payments.find((p) => p.orderExternalId === externalId)!;
+  data.orders.find((o) => o.externalId === externalId)!.payments[0];
+const paymentsOf = (order: SeedOrder) => order.payments;
 const eventsOf = (externalId: string) =>
   data.events.filter((e) => e.orderExternalId === externalId);
 
 describe('buildSeedData', () => {
   it('builds one order and one payment per count, and every delivery of every event', () => {
     expect(data.orders).toHaveLength(SEED_TEST_COUNT);
-    expect(data.payments).toHaveLength(SEED_TEST_COUNT);
+    expect(data.orders.flatMap(paymentsOf)).toHaveLength(SEED_TEST_COUNT);
     expect(data.events).toHaveLength(EXPECTED_EVENT_DELIVERIES);
   });
 
@@ -54,9 +62,10 @@ describe('buildSeedData', () => {
     expect(new Set(data.orders.map((o) => o.externalId)).size).toBe(
       SEED_TEST_COUNT,
     );
-    expect(new Set(data.payments.map((p) => p.providerChargeId)).size).toBe(
-      SEED_TEST_COUNT,
-    );
+    expect(
+      new Set(data.orders.flatMap(paymentsOf).map((p) => p.providerChargeId))
+        .size,
+    ).toBe(SEED_TEST_COUNT);
     expect(new Set(data.events.map((e) => e.externalEventId)).size).toBe(
       SEED_TEST_COUNT,
     );
@@ -184,7 +193,7 @@ describe('buildSeedData', () => {
     const newest = new Date(SEED_REF_DATE).getTime();
     const oldest = newest - ORDER_WINDOW_DAYS * DAYS_TO_MILLIS;
     for (const order of data.orders) {
-      const created = new Date(order.createdAt).getTime();
+      const created = new Date(order.createdAt!).getTime();
       expect(created).toBeLessThanOrEqual(newest);
       expect(created).toBeGreaterThanOrEqual(oldest);
     }
@@ -204,5 +213,25 @@ describe('buildSeedData', () => {
     expect(at.orders.map((o) => o.failureType).filter(Boolean)).toEqual([
       FailureTypes.RATE_LIMIT_AFTER_CHARGE,
     ]);
+  });
+
+  it('fails every failEvery-th order when failEvery is given, and every 10th when it is left out', () => {
+    const custom = buildSeedData({
+      ...options,
+      count: CUSTOM_COUNT,
+      failEvery: CUSTOM_FAIL_EVERY,
+    });
+    const failed = custom.orders.filter((o) => o.failureType !== null);
+    expect(custom.orders).toHaveLength(CUSTOM_COUNT);
+    expect(failed).toHaveLength(CUSTOM_EXPECTED_FAILED);
+    expect(failed[0].externalId).toBe(FIRST_ORDER_ID_FAILING_EVERY_FIFTH);
+    expect(
+      FAILURE_TYPE_ORDER.map(
+        (t) => failed.filter((o) => o.failureType === t).length,
+      ),
+    ).toEqual(CUSTOM_EXPECTED_BY_FAILURE_TYPE);
+    expect(buildSeedData({ ...options, failEvery: FAILURE_EVERY })).toEqual(
+      data,
+    );
   });
 });

@@ -19,15 +19,9 @@ export const FailureTypes = {
 } as const;
 export type FailureType = (typeof FailureTypes)[keyof typeof FailureTypes];
 
-// The order failure types rotate in: the 1st failed order gets the first one.
-export const FAILURE_TYPE_ORDER: FailureType[] = [
-  FailureTypes.RATE_LIMIT_AFTER_CHARGE,
-  FailureTypes.DUPLICATE_WEBHOOK,
-  FailureTypes.SUPPLIER_OUT_OF_STOCK,
-  FailureTypes.EXPIRED_TOKEN,
-  FailureTypes.CURRENCY_MISMATCH,
-  FailureTypes.PARTIAL_REFUND_ISSUED,
-];
+// The failure types rotate in the order FailureTypes declares them: the 1st
+// failed order gets the first one.
+export const FAILURE_TYPE_ORDER: FailureType[] = Object.values(FailureTypes);
 
 // sync_events.error_code of each failure type.
 export const FailureErrorCodes: Record<FailureType, string> = {
@@ -95,7 +89,10 @@ export const DUPLICATE_DELIVERY_GAP_SECONDS = 2;
 
 // Safety checks of the seed command.
 export const PRODUCTION_NODE_ENV = 'production';
-export const LOCAL_HOSTS = ['localhost', '127.0.0.1'];
+export const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
+// What every entry of LOCAL_HOSTS counts as when two database URLs are compared.
+export const LOCAL_HOST_ALIAS = 'local';
+export const DEFAULT_POSTGRES_PORT = '5432';
 export const SEED_LOG_MESSAGE = 'seed finished';
 export const SEED_FAILED_MESSAGE = 'seed failed';
 export const REFUSE_PRODUCTION_MESSAGE =
@@ -103,6 +100,6 @@ export const REFUSE_PRODUCTION_MESSAGE =
 export const REFUSE_TEST_DATABASE_MESSAGE =
   'Refusing to seed: DATABASE_URL is the test database (TEST_DATABASE_URL)';
 export const REFUSE_REMOTE_HOST_MESSAGE =
-  'Refusing to seed: DATABASE_URL host is not localhost or 127.0.0.1';
+  'Refusing to seed: DATABASE_URL host is not localhost, 127.0.0.1 or ::1';
 export const REFUSE_INVALID_URL_MESSAGE =
   'Refusing to seed: DATABASE_URL is not a valid URL';
