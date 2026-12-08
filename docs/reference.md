@@ -68,6 +68,14 @@ Planned: `POST /agent/ask` (M2); `POST /actions/:id/approve` and `POST /actions/
 
 It runs `INSERT … ON CONFLICT (marketplace, external_event_id) DO NOTHING RETURNING id`: one row back means new, none means duplicate. Sequence ids can have gaps, because a skipped insert still uses a value.
 
+## Writing orders
+
+`createOrder(input)` and `addPayment(orderId, input)` in [`src/orders/service.ts`](../src/orders/service.ts) are the only way orders and payments are written; the tests' fixtures and the seed script call them too. Both take typed values (`NewOrder` with its `payments`, `NewPayment`) and do no validation: the database constraints are the authority, and a violation surfaces as the `pg` error.
+
+- `createOrder` inserts the order and all its payments in one transaction and returns `{ id, paymentIds }` (ids are strings). If any payment is rejected, the order is not stored either.
+- `addPayment` inserts one payment for an existing order and returns its id.
+- `createdAt` is optional on both; the database sets the time of the insert when it is left out.
+
 ## Data model
 
 Two migrations: [`1796581385333_init.sql`](../migrations/1796581385333_init.sql) creates six tables and [`1796653876488_tighten-schema.sql`](../migrations/1796653876488_tighten-schema.sql) adds the stricter constraints and indexes. Money is stored in integer cents; `currency` is `text` holding three capital letters (`^[A-Z]{3}$`).
