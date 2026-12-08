@@ -1,5 +1,6 @@
-import { ingestEvent } from '../../src/sync-events/service.js';
+import { createOrder } from '../../src/orders/service.js';
 import { syncEventInput } from '../../src/sync-events/schemas/sync-event.schema.js';
+import { ingestEvent } from '../../src/sync-events/service.js';
 import { buildSeedData } from './build.js';
 import { FAILURE_TYPE_ORDER } from './constants.js';
 import type {
@@ -8,12 +9,7 @@ import type {
   SeedOptions,
   SeedReport,
 } from './interfaces/seed.interface.js';
-import {
-  deleteStore,
-  insertOrders,
-  insertPayments,
-  withTransaction,
-} from './seed.repository.js';
+import { deleteStore } from './seed.repository.js';
 
 function countByFailureType(data: SeedData): FailureCounts {
   const counts = Object.fromEntries(
@@ -25,27 +21,20 @@ function countByFailureType(data: SeedData): FailureCounts {
   return counts;
 }
 
-// Replaces the store's orders and payments in one transaction, so a failed
-// run leaves the previous seed in place.
-async function replaceOrdersAndPayments(
-  options: SeedOptions,
-  data: SeedData,
-): Promise<void> {
-  await withTransaction(async (client) => {
-    await deleteStore(client, options.store);
-    await insertOrders(client, data.orders);
-    await insertPayments(client, data.payments);
-  });
-}
-
 /**
- * Seeds one store: orders and payments in one transaction, then every event
- * through `ingestEvent`, so a repeated webhook is stored once. Events are
- * parsed here, at the edge of the script.
+ * Seeds one store through the app's own write paths: every order with its
+ * payments through `createOrder`, every event through `ingestEvent`, so a
+ * repeated webhook is stored once. Events are parsed here, at the edge of
+ * the script. The store is emptied first, so a run that stops half way is
+ * repaired by running again.
  */
 export async function runSeed(options: SeedOptions): Promise<SeedReport> {
   const data = buildSeedData(options);
-  await replaceOrdersAndPayments(options, data);
+  await deleteStore(options.store);
+
+  for (const order of data.orders) {
+    await createOrder(order);
+  }
 
   let eventsInserted = 0;
   let duplicatesIgnored = 0;

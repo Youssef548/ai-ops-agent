@@ -24,7 +24,7 @@ An AI operations assistant for e-commerce support teams, in development. The goa
 
 - An Express 5 API with separate liveness (`/health`) and readiness (`/ready`) checks, validated configuration and graceful shutdown.
 - A PostgreSQL schema for orders, payments, sync events, actions, audit log and agent runs, with constraints that reject invalid actions, statuses, currencies and refunds.
-- 126 tests that run against a real PostgreSQL database, locally and in CI.
+- 163 tests that run against a real PostgreSQL database, locally and in CI.
 - Architecture rules checked on every lint and CI run (see [Architecture](#architecture)).
 - A Docker Compose stack: database, a one-shot migration step, and the app.
 
@@ -35,8 +35,8 @@ $ curl -s localhost:3000/ready
 {"status":"ready"}
 
 $ pnpm test
- Test Files  12 passed (12)
-      Tests  126 passed (126)
+ Test Files  14 passed (14)
+      Tests  163 passed (163)
 ```
 
 ## Target design

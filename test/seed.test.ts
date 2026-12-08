@@ -6,10 +6,7 @@ import {
   SEED_REF_DATE,
 } from '../scripts/seed/constants.js';
 import type { SeedReport } from '../scripts/seed/interfaces/seed.interface.js';
-import {
-  deleteStore,
-  withTransaction,
-} from '../scripts/seed/seed.repository.js';
+import { deleteStore } from '../scripts/seed/seed.repository.js';
 import { runSeed } from '../scripts/seed/seed.js';
 import { closePool, pool } from '../src/lib/db.js';
 import { OrderStatuses, PaymentStatuses } from '../src/orders/constants.js';
@@ -21,11 +18,16 @@ import type {
   OrderSnapshotRow,
 } from './support/interfaces/seed.interface.js';
 import {
+  CUSTOM_COUNT,
+  CUSTOM_EXPECTED_BY_FAILURE_TYPE,
+  CUSTOM_EXPECTED_FAILED,
+  CUSTOM_FAIL_EVERY,
   EXPECTED_BY_FAILURE_TYPE,
   EXPECTED_DUPLICATE_DELIVERIES,
   EXPECTED_FAILED,
   EXPECTED_SYNCED,
   SEED_TEST_COUNT,
+  SEED_TEST_CUSTOM_STORE,
   SEED_TEST_SEED,
   SEED_TEST_STORE,
   SEED_TEST_TIMEOUT_MS,
@@ -37,12 +39,16 @@ const seedOptions = {
   count: SEED_TEST_COUNT,
 };
 
-async function removeSeededStore(): Promise<void> {
-  await withTransaction((client) => deleteStore(client, SEED_TEST_STORE));
+async function removeSeededStores(): Promise<void> {
+  await deleteStore(SEED_TEST_STORE);
+  await deleteStore(SEED_TEST_CUSTOM_STORE);
 }
 
-async function count(sql: string): Promise<number> {
-  const { rows } = await pool.query<CountRow>(sql, [SEED_TEST_STORE]);
+async function count(
+  sql: string,
+  store: string = SEED_TEST_STORE,
+): Promise<number> {
+  const { rows } = await pool.query<CountRow>(sql, [store]);
   return rows[0].n;
 }
 
@@ -64,12 +70,12 @@ async function snapshot(): Promise<[OrderSnapshotRow[], EventSnapshotRow[]]> {
 let report: SeedReport;
 
 beforeAll(async () => {
-  await removeSeededStore();
+  await removeSeededStores();
   report = await runSeed(seedOptions);
 }, SEED_TEST_TIMEOUT_MS);
 
 afterAll(async () => {
-  await removeSeededStore();
+  await removeSeededStores();
   await closePool();
 });
 
@@ -176,6 +182,39 @@ describe('runSeed', () => {
       expect(second).toEqual(report);
       expect(await snapshot()).toEqual(before);
       expect(before[0]).toHaveLength(SEED_TEST_COUNT);
+    },
+    SEED_TEST_TIMEOUT_MS,
+  );
+});
+
+describe('runSeed with a custom failEvery', () => {
+  it(
+    'fails every failEvery-th order, reports and stores that many, and fits next to another seeded store',
+    async () => {
+      const custom = await runSeed({
+        store: SEED_TEST_CUSTOM_STORE,
+        seed: SEED_TEST_SEED,
+        count: CUSTOM_COUNT,
+        failEvery: CUSTOM_FAIL_EVERY,
+      });
+
+      expect(custom.orders).toBe(CUSTOM_COUNT);
+      expect(custom.failed).toBe(CUSTOM_EXPECTED_FAILED);
+      expect(Object.values(custom.byFailureType)).toEqual(
+        CUSTOM_EXPECTED_BY_FAILURE_TYPE,
+      );
+      expect(
+        await count(
+          'SELECT count(*)::int AS n FROM orders WHERE store = $1',
+          SEED_TEST_CUSTOM_STORE,
+        ),
+      ).toBe(CUSTOM_COUNT);
+      expect(
+        await count(
+          `SELECT count(*)::int AS n FROM orders WHERE store = $1 AND status = '${OrderStatuses.FAILED}'`,
+          SEED_TEST_CUSTOM_STORE,
+        ),
+      ).toBe(CUSTOM_EXPECTED_FAILED);
     },
     SEED_TEST_TIMEOUT_MS,
   );

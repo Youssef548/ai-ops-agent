@@ -46,6 +46,12 @@ import type {
 const paddedIndex = (index: number): string =>
   String(index).padStart(ID_PAD_WIDTH, ID_PAD_CHAR);
 
+// external_id, provider_charge_id and (marketplace, external_event_id) are
+// unique across the whole database, so every id carries its store: two stores
+// can be seeded side by side.
+const scopedId = (prefix: string, store: string, index: number): string =>
+  `${prefix}${store}-${paddedIndex(index)}`;
+
 /** Every `failEvery`-th order fails; the types rotate in FAILURE_TYPE_ORDER. */
 export function failureTypeAt(
   index: number,
@@ -58,8 +64,7 @@ export function failureTypeAt(
 
 // Draws every random value of one order. The calls and their order never
 // depend on the order's outcome, so a seed always gives the same rows.
-function drawOrder(index: number): OrderDraw {
-  const id = paddedIndex(index);
+function drawOrder(index: number, store: string): OrderDraw {
   const createdAt = faker.date.recent({ days: ORDER_WINDOW_DAYS });
   const totalCents = faker.number.int({
     min: MIN_TOTAL_CENTS,
@@ -72,7 +77,7 @@ function drawOrder(index: number): OrderDraw {
     max: SEED_CURRENCIES.length - 1,
   });
   return {
-    externalId: `${ORDER_ID_PREFIX}${id}`,
+    externalId: scopedId(ORDER_ID_PREFIX, store, index),
     createdAt,
     totalCents,
     currency: SEED_CURRENCIES[currencyIndex],
@@ -106,11 +111,12 @@ function drawOrder(index: number): OrderDraw {
 
 function buildPayment(
   draw: OrderDraw,
+  store: string,
   index: number,
   failureType: FailureType | null,
 ): NewPayment {
   const base = {
-    providerChargeId: `${CHARGE_ID_PREFIX}${paddedIndex(index)}`,
+    providerChargeId: scopedId(CHARGE_ID_PREFIX, store, index),
     createdAt: draw.createdAt.toISOString(),
   };
   if (failureType === null) {
@@ -138,20 +144,21 @@ function buildOrder(
     currency: draw.currency,
     status: failureType === null ? OrderStatuses.SYNCED : OrderStatuses.FAILED,
     createdAt: draw.createdAt.toISOString(),
-    payments: [buildPayment(draw, index, failureType)],
+    payments: [buildPayment(draw, store, index, failureType)],
     failureType,
   };
 }
 
 function buildEvents(
   draw: OrderDraw,
+  store: string,
   index: number,
   failureType: FailureType | null,
 ): SyncEventInput[] {
   const base = {
     orderExternalId: draw.externalId,
     marketplace: draw.marketplace,
-    externalEventId: `${EVENT_ID_PREFIX}${paddedIndex(index)}`,
+    externalEventId: scopedId(EVENT_ID_PREFIX, store, index),
   };
   if (failureType === null) {
     return [
@@ -179,10 +186,10 @@ export function buildSeedData(options: SeedOptions): SeedData {
 
   const data: SeedData = { orders: [], events: [] };
   for (let index = 1; index <= options.count; index++) {
-    const draw = drawOrder(index);
+    const draw = drawOrder(index, options.store);
     const failureType = failureTypeAt(index, failEvery);
     data.orders.push(buildOrder(draw, index, options.store, failureType));
-    data.events.push(...buildEvents(draw, index, failureType));
+    data.events.push(...buildEvents(draw, options.store, index, failureType));
   }
   return data;
 }
