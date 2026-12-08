@@ -1,4 +1,6 @@
-import { pool } from '../lib/db.js';
+import { pool, withTransaction } from '../lib/db.js';
+import type { Queryable } from '../lib/interfaces/db.interface.js';
+import type { IdRow } from '../lib/interfaces/id-row.interface.js';
 import type {
   CursorKey,
   KeyedRow,
@@ -9,6 +11,11 @@ import type {
   Payment,
   SyncEvent,
 } from './interfaces/orders.interface.js';
+import type {
+  CreatedOrder,
+  NewOrderFields,
+  NewPayment,
+} from './interfaces/orders-write.interface.js';
 import type {
   OrderRow,
   PaymentRow,
@@ -155,4 +162,60 @@ export async function listOrderEvents(
     item: toSyncEvent(row),
     key: { createdAt: row.created_at_text, id: row.id },
   }));
+}
+
+const INSERT_ORDER_SQL = `INSERT INTO orders (external_id, store, total_cents, currency, status, created_at)
+   VALUES ($1, $2, $3, $4, $5, COALESCE($6::timestamptz, now()))
+   RETURNING id`;
+
+const INSERT_PAYMENT_SQL = `INSERT INTO payments (order_id, provider_charge_id, amount_cents, currency, refunded_cents, status, created_at)
+   VALUES ($1, $2, $3, $4, $5, $6, COALESCE($7::timestamptz, now()))
+   RETURNING id`;
+
+async function insertPaymentOn(
+  db: Queryable,
+  orderId: string,
+  payment: NewPayment,
+): Promise<string> {
+  const { rows } = await db.query<IdRow>(INSERT_PAYMENT_SQL, [
+    orderId,
+    payment.providerChargeId,
+    payment.amountCents,
+    payment.currency,
+    payment.refundedCents,
+    payment.status,
+    payment.createdAt ?? null,
+  ]);
+  return rows[0].id;
+}
+
+/** Stores an order and its payments in one transaction: all of them, or none. */
+export async function insertOrderWithPayments(
+  order: NewOrderFields,
+  payments: NewPayment[],
+): Promise<CreatedOrder> {
+  return withTransaction(async (client) => {
+    const { rows } = await client.query<IdRow>(INSERT_ORDER_SQL, [
+      order.externalId,
+      order.store,
+      order.totalCents,
+      order.currency,
+      order.status,
+      order.createdAt ?? null,
+    ]);
+    const id = rows[0].id;
+    const paymentIds: string[] = [];
+    for (const payment of payments) {
+      paymentIds.push(await insertPaymentOn(client, id, payment));
+    }
+    return { id, paymentIds };
+  });
+}
+
+/** Adds a payment to an existing order; returns the payment id. */
+export async function insertPayment(
+  orderId: string,
+  payment: NewPayment,
+): Promise<string> {
+  return insertPaymentOn(pool, orderId, payment);
 }

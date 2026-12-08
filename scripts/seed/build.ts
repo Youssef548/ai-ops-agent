@@ -35,21 +35,24 @@ import {
 import type { SyncEventInput } from '../../src/sync-events/schemas/sync-event.schema.js';
 import type { FailureType } from './constants.js';
 import { failureScenarios, occurredAt } from './failure-scenarios.js';
+import type { NewPayment } from '../../src/orders/service.js';
 import type {
   OrderDraw,
   SeedData,
   SeedOptions,
   SeedOrder,
-  SeedPayment,
 } from './interfaces/seed.interface.js';
 
 const paddedIndex = (index: number): string =>
   String(index).padStart(ID_PAD_WIDTH, ID_PAD_CHAR);
 
-/** Every FAILURE_EVERY-th order fails; the types rotate in FAILURE_TYPE_ORDER. */
-export function failureTypeAt(index: number): FailureType | null {
-  if (index % FAILURE_EVERY !== 0) return null;
-  const failureNumber = index / FAILURE_EVERY - 1;
+/** Every `failEvery`-th order fails; the types rotate in FAILURE_TYPE_ORDER. */
+export function failureTypeAt(
+  index: number,
+  failEvery: number,
+): FailureType | null {
+  if (index % failEvery !== 0) return null;
+  const failureNumber = index / failEvery - 1;
   return FAILURE_TYPE_ORDER[failureNumber % FAILURE_TYPE_ORDER.length];
 }
 
@@ -101,29 +104,12 @@ function drawOrder(index: number): OrderDraw {
   };
 }
 
-function buildOrder(
-  draw: OrderDraw,
-  store: string,
-  failureType: FailureType | null,
-): SeedOrder {
-  return {
-    externalId: draw.externalId,
-    store,
-    totalCents: draw.totalCents,
-    currency: draw.currency,
-    status: failureType === null ? OrderStatuses.SYNCED : OrderStatuses.FAILED,
-    createdAt: draw.createdAt.toISOString(),
-    failureType,
-  };
-}
-
 function buildPayment(
   draw: OrderDraw,
   index: number,
   failureType: FailureType | null,
-): SeedPayment {
+): NewPayment {
   const base = {
-    orderExternalId: draw.externalId,
     providerChargeId: `${CHARGE_ID_PREFIX}${paddedIndex(index)}`,
     createdAt: draw.createdAt.toISOString(),
   };
@@ -136,13 +122,24 @@ function buildPayment(
       status: PaymentStatuses.SUCCEEDED,
     };
   }
-  const { payment } = failureScenarios[failureType](draw);
+  return { ...base, ...failureScenarios[failureType](draw).payment };
+}
+
+function buildOrder(
+  draw: OrderDraw,
+  index: number,
+  store: string,
+  failureType: FailureType | null,
+): SeedOrder {
   return {
-    ...base,
-    amountCents: payment.amountCents,
-    currency: payment.currency,
-    refundedCents: payment.refundedCents,
-    status: payment.status,
+    externalId: draw.externalId,
+    store,
+    totalCents: draw.totalCents,
+    currency: draw.currency,
+    status: failureType === null ? OrderStatuses.SYNCED : OrderStatuses.FAILED,
+    createdAt: draw.createdAt.toISOString(),
+    payments: [buildPayment(draw, index, failureType)],
+    failureType,
   };
 }
 
@@ -174,17 +171,17 @@ function buildEvents(
   }));
 }
 
-/** Builds the orders, payments and events of a store. Pure: nothing touches the database. */
+/** Builds the orders (with their payments) and events of a store. Pure: nothing touches the database. */
 export function buildSeedData(options: SeedOptions): SeedData {
+  const { failEvery = FAILURE_EVERY } = options;
   faker.seed(options.seed);
   faker.setDefaultRefDate(SEED_REF_DATE);
 
-  const data: SeedData = { orders: [], payments: [], events: [] };
+  const data: SeedData = { orders: [], events: [] };
   for (let index = 1; index <= options.count; index++) {
     const draw = drawOrder(index);
-    const failureType = failureTypeAt(index);
-    data.orders.push(buildOrder(draw, options.store, failureType));
-    data.payments.push(buildPayment(draw, index, failureType));
+    const failureType = failureTypeAt(index, failEvery);
+    data.orders.push(buildOrder(draw, index, options.store, failureType));
     data.events.push(...buildEvents(draw, index, failureType));
   }
   return data;

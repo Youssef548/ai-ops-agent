@@ -1,4 +1,6 @@
 import {
+  DEFAULT_POSTGRES_PORT,
+  LOCAL_HOST_ALIAS,
   LOCAL_HOSTS,
   PRODUCTION_NODE_ENV,
   REFUSE_INVALID_URL_MESSAGE,
@@ -6,13 +8,45 @@ import {
   REFUSE_REMOTE_HOST_MESSAGE,
   REFUSE_TEST_DATABASE_MESSAGE,
 } from './constants.js';
-import type { SafeTargetInput } from './interfaces/seed.interface.js';
+import type {
+  DatabaseTarget,
+  SafeTargetInput,
+} from './interfaces/seed.interface.js';
 
-function hostOf(databaseUrl: string): string {
+const isLocalHost = (host: string): boolean => LOCAL_HOSTS.includes(host);
+
+// The parts of a URL that choose a database: the user, the password and
+// query options such as ?sslmode do not.
+function targetOf(databaseUrl: string): DatabaseTarget {
+  const url = new URL(databaseUrl);
+  return {
+    host: isLocalHost(url.hostname) ? LOCAL_HOST_ALIAS : url.hostname,
+    port: url.port || DEFAULT_POSTGRES_PORT,
+    name: url.pathname,
+  };
+}
+
+function parseTarget(databaseUrl: string): DatabaseTarget {
   try {
-    return new URL(databaseUrl).hostname;
+    return targetOf(databaseUrl);
   } catch {
     throw new Error(REFUSE_INVALID_URL_MESSAGE);
+  }
+}
+
+const sameDatabase = (a: DatabaseTarget, b: DatabaseTarget): boolean =>
+  a.host === b.host && a.port === b.port && a.name === b.name;
+
+// A TEST_DATABASE_URL that is not a URL names no database, so nothing can match it.
+function isTestDatabase(
+  target: DatabaseTarget,
+  testDatabaseUrl: string | undefined,
+): boolean {
+  if (testDatabaseUrl === undefined) return false;
+  try {
+    return sameDatabase(target, targetOf(testDatabaseUrl));
+  } catch {
+    return false;
   }
 }
 
@@ -21,10 +55,11 @@ export function assertSafeTarget(input: SafeTargetInput): void {
   if (input.nodeEnv === PRODUCTION_NODE_ENV) {
     throw new Error(REFUSE_PRODUCTION_MESSAGE);
   }
-  if (input.databaseUrl === input.testDatabaseUrl) {
+  const target = parseTarget(input.databaseUrl);
+  if (isTestDatabase(target, input.testDatabaseUrl)) {
     throw new Error(REFUSE_TEST_DATABASE_MESSAGE);
   }
-  if (!LOCAL_HOSTS.includes(hostOf(input.databaseUrl))) {
+  if (target.host !== LOCAL_HOST_ALIAS) {
     throw new Error(REFUSE_REMOTE_HOST_MESSAGE);
   }
 }

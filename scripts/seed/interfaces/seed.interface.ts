@@ -1,7 +1,4 @@
-import type {
-  OrderStatus,
-  PaymentStatus,
-} from '../../../src/orders/constants.js';
+import type { NewOrder, NewPayment } from '../../../src/orders/service.js';
 import type { SyncEventInput } from '../../../src/sync-events/schemas/sync-event.schema.js';
 import type { FailureType } from '../constants.js';
 
@@ -9,32 +6,18 @@ export interface SeedOptions {
   store: string;
   seed: number;
   count: number;
+  // Every failEvery-th order fails; FAILURE_EVERY when left out.
+  failEvery?: number;
 }
 
-export interface SeedOrder {
-  externalId: string;
-  store: string;
-  totalCents: number;
-  currency: string;
-  status: OrderStatus;
-  createdAt: string;
+/** An order as the app stores it, plus what the seed knows about how it fails. */
+export interface SeedOrder extends NewOrder {
   // null for an order that synced fine
   failureType: FailureType | null;
 }
 
-export interface SeedPayment {
-  orderExternalId: string;
-  providerChargeId: string;
-  amountCents: number;
-  currency: string;
-  refundedCents: number;
-  status: PaymentStatus;
-  createdAt: string;
-}
-
 export interface SeedData {
   orders: SeedOrder[];
-  payments: SeedPayment[];
   // A duplicated webhook appears more than once, with the same externalEventId.
   events: SyncEventInput[];
 }
@@ -68,7 +51,7 @@ export interface OrderDraw {
 
 /** The part of a payment a failure scenario decides. */
 export type ScenarioPayment = Pick<
-  SeedPayment,
+  NewPayment,
   'currency' | 'amountCents' | 'refundedCents' | 'status'
 >;
 
@@ -76,6 +59,13 @@ export type ScenarioPayment = Pick<
 export interface FailureScenario {
   payment: ScenarioPayment;
   payloads: Record<string, unknown>[];
+}
+
+/** Which database a connection URL names: two URLs with the same target are the same database. */
+export interface DatabaseTarget {
+  host: string;
+  port: string;
+  name: string;
 }
 
 export interface SafeTargetInput {

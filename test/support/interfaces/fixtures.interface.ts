@@ -42,7 +42,6 @@ export interface ActionFixtureOptions {
 }
 
 // Row shapes the tests read back; pg returns bigint columns as strings.
-
 export interface CurrencyLengthRow {
   currency: string;
   len: number;
