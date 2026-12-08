@@ -2,7 +2,7 @@ import type {
   OrderStatus,
   PaymentStatus,
 } from '../../../src/orders/constants.js';
-import type { SyncEventStatus } from '../../../src/sync-events/constants.js';
+import type { SyncEventInput } from '../../../src/sync-events/schemas/sync-event.schema.js';
 import type { FailureType } from '../constants.js';
 
 export interface SeedOptions {
@@ -32,22 +32,11 @@ export interface SeedPayment {
   createdAt: string;
 }
 
-/** A marketplace event as the ingest boundary receives it, before parsing. */
-export interface SeedEvent {
-  orderExternalId: string;
-  marketplace: string;
-  externalEventId: string;
-  status: SyncEventStatus;
-  errorCode?: string;
-  errorMessage?: string;
-  payload: Record<string, unknown>;
-}
-
 export interface SeedData {
   orders: SeedOrder[];
   payments: SeedPayment[];
   // A duplicated webhook appears more than once, with the same externalEventId.
-  events: SeedEvent[];
+  events: SyncEventInput[];
 }
 
 export type FailureCounts = Record<FailureType, number>;
@@ -77,12 +66,11 @@ export interface OrderDraw {
   refundedCents: number;
 }
 
-export interface ScenarioPayment {
-  currency: string;
-  amountCents: number;
-  refundedCents: number;
-  status: PaymentStatus;
-}
+/** The part of a payment a failure scenario decides. */
+export type ScenarioPayment = Pick<
+  SeedPayment,
+  'currency' | 'amountCents' | 'refundedCents' | 'status'
+>;
 
 /** What one failure type changes: the payment, and one payload per delivery of the event. */
 export interface FailureScenario {
